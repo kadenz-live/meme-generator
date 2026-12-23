@@ -41,7 +41,7 @@ bar would run into the watermark, all bars are shortened by the same factor.
 ## Deployment
 
 `.github/workflows/pages.yml` publishes the `site` folder to GitHub Pages from `main`,
-after the tests have passed. In the repository settings, set the Pages source to
+after the tests have passed. It is started by hand. In the repository settings, set the Pages source to
 "GitHub Actions".
 
 The page asks search engines not to index it (`noindex`).

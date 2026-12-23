@@ -12,7 +12,7 @@
     <meta property="og:type" content="website">
     <meta property="og:title" content="Meme-Generator für die Livemusik-Szene">
     <meta property="og:description" content="Zahlen eintragen, teilen. Alles bleibt auf Deinem Gerät.">
-    <meta property="og:image" content="img/og.png">
+    <meta property="og:image" content="https://kadenz-live.github.io/meme-generator/img/og.png">
     <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="style.css">
@@ -59,6 +59,7 @@
               <span data-i18n="fieldTitle"></span>
               <input type="text" name="title" maxlength="60" autocomplete="off">
             </label>
+            <p class="hint" id="value-hint" data-i18n="valueHint"></p>
             <div id="rows"></div>
             <label>
               <span data-i18n="fieldSource"></span>
@@ -85,7 +86,7 @@
         </label>
         <label class="value">
           <span data-i18n="fieldValue"></span>
-          <input type="number" inputmode="numeric" min="0" max="100" autocomplete="off">
+          <input type="number" inputmode="numeric" min="0" max="100" autocomplete="off" aria-describedby="value-hint">
         </label>
       </div>
     </template>

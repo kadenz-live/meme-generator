@@ -71,7 +71,7 @@ test("keeps long text inside the case", async ({ page }) => {
     await page.getByLabel("Überschrift").fill("Größenwahnsinnige Übungsraumbelegungsplanerinnen und Co");
     for (let i = 1; i <= 5; i += 1) {
       await page.getByLabel(`Balken ${i}`).fill(long.slice(0, 32));
-      await page.getByLabel(`Wert ${i} (0 bis 100)`).fill("100");
+      await page.getByLabel(`Wert ${i}`).fill("100");
     }
     await page.getByLabel("Quellenzeile").fill(long.slice(0, 48));
     expect(await margins()).toEqual(before);
@@ -80,7 +80,7 @@ test("keeps long text inside the case", async ({ page }) => {
 
 test("clamps typed values", async ({ page }) => {
   await open(page);
-  const value = page.getByLabel("Wert 1 (0 bis 100)");
+  const value = page.getByLabel("Wert 1");
   await value.fill("250");
   await expect(value).toHaveValue("100");
   await value.fill("");

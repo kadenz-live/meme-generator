@@ -128,5 +128,5 @@ test("speaks German and English with the same keys and falls back to English", (
   assert.equal(pickLanguage(["de-CH", "en"]), "de");
   assert.equal(pickLanguage(["fr-FR", "de"]), "de");
   assert.equal(pickLanguage(["fr-FR"]), "en");
-  assert.equal(translate("de", "fieldValue", { n: 2 }), "Wert 2 (0 bis 100)");
+  assert.equal(translate("de", "fieldValue", { n: 2 }), "Wert 2");
 });
