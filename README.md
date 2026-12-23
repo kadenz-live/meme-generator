@@ -28,11 +28,12 @@ If Chromium for Playwright is missing: `npx playwright install chromium`.
 `site/js/rack.js` draws on a canvas, in this order:
 
 1. the empty flight case (`img/case-*.webp`),
-2. the title in Antonio, with stencil bridges through the round letters,
+2. the title in Antonio, with stencil bridges through the closed letters: they get no paint,
+   so the case shows through,
 3. per row: a strip of tape cut (never stretched) to the length of the value, the number,
    and the label on black tape,
 4. the lead lying across the lid (`img/cable-*.webp`),
-5. the source line and the `kadenz.live` watermark.
+5. the source line and the `kadenz.live` watermark with the end repeat of the Kadenz logo.
 
 The hand-written capitals are single strokes defined in `site/js/lettering.js`. Their
 slight unsteadiness is seeded, so the picture does not flicker while you type. If the last
@@ -51,7 +52,7 @@ it; change that sentence if you host it elsewhere.
 
 The code is under the MIT license, see `LICENSE`.
 
-Not covered by it: the pictures in `site/img`, the name Kadenz and the word mark. They belong
+Not covered by it: the pictures in `site/img`, the name Kadenz and the logo. They belong
 to Kadenz. If you run your own version, use your own pictures and your own name.
 
 The fonts Antonio and Inter are under the SIL Open Font License 1.1; the licence texts are

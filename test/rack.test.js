@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { TEXTS, pickLanguage, translate } from "../site/js/i18n.js";
 import { letter, letteringWidth } from "../site/js/lettering.js";
-import { CAMPAIGN, SIZES, WATERMARK, WATERMARK_GAP, barLength, barUnit, clampValue, cutTape, labelLayout, renderRack, titleLayout } from "../site/js/rack.js";
+import { CAMPAIGN, SIZES, WATERMARK, WATERMARK_GAP, barLength, barUnit, clampValue, cutTape, labelLayout, renderRack, titleLayout, watermarkWidth } from "../site/js/rack.js";
 
 /** Records what is drawn; glyphs are half as wide as the font size. */
 function fakeContext() {
   const texts = [];
   const images = [];
   const points = [];
+  const filled = [];
   const ctx = {
     font: "",
     measureText(text) {
@@ -18,14 +19,19 @@ function fakeContext() {
     drawImage: (_image, ...rest) => images.push(rest),
     moveTo: (x, y) => points.push([x, y]),
     lineTo: (x, y) => points.push([x, y]),
-    fillRect() {},
+    fillRect(...box) {
+      filled.push([this.fillStyle, ...box]);
+    },
+    rect() {},
+    clip() {},
+    arc() {},
     beginPath() {},
     fill() {},
     stroke() {},
     save() {},
     restore() {},
   };
-  return { ctx, texts, images, points };
+  return { ctx, texts, images, points, filled };
 }
 
 const long = "Veranstaltungstechnikerin ".repeat(3).trim();
@@ -79,8 +85,10 @@ for (const size of sizes) {
     const { ctx, points, texts } = fakeContext();
     renderRack(ctx, size, { title: long, labels: Array(5).fill(long), values: Array(5).fill(100), source: long });
     const { shift } = SIZES[size];
-    // Watermark: 74 px type, right edge 930, baseline 1182.
-    const left = 930 - WATERMARK.length * 74 * 0.5;
+    // Watermark: 74 px type and the sign of the logo, right edge 930, baseline 1182.
+    ctx.font = "700 74px Antonio";
+    const left = 930 - watermarkWidth(ctx);
+    assert.ok(left < 930 - WATERMARK.length * 74 * 0.5);
     const inside = points.filter(([x, y]) => x > left - 8 && x <= 930 && y > 1182 - 74 + shift && y < 1190 + shift);
     assert.deepEqual(inside, []);
     const lastRow = points.filter(([, y]) => y >= 1112 + shift && y <= 1194 + shift).map(([x]) => x);
@@ -97,6 +105,23 @@ for (const size of sizes) {
     }
   });
 }
+
+test("leaves the stencil bridges unpainted instead of painting them over", () => {
+  const { ctx, filled } = fakeContext();
+  const strip = { image: {}, width: 1420, height: 164 };
+  renderRack(ctx, "feed", { ...CAMPAIGN, title: "ABDOPQR 04689" }, { case: { feed: {} }, bars: Array(5).fill(strip), label: strip });
+  // Only the two lines of the logo sign are plain rectangles.
+  assert.deepEqual(filled.map(([color]) => color), ["#c8a56f", "#c8a56f"]);
+});
+
+test("fits the torn end of a strip to the height it has where it is cut", () => {
+  const { ctx, images } = fakeContext();
+  const edges = Array.from({ length: 1420 }, (_, x) => (x < 1200 ? { top: 0, thick: 160 } : { top: 20, thick: 80 }));
+  cutTape(ctx, { width: 1420, height: 164, edges, end: { width: 82 } }, { x: 0, y: 0, w: 300, h: 164 });
+  const [left, end] = images;
+  assert.ok(left[2] > 300 - 82, "the strip runs on below the soft end");
+  assert.deepEqual([end[5], end[7]], [-40, 328]);
+});
 
 test("shrinks a long label instead of leaving the case", () => {
   assert.equal(labelLayout("Gaffa", 146, 40).cap, 40);

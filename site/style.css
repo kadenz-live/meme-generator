@@ -118,8 +118,20 @@ canvas {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
-.languages {
-  justify-content: flex-end;
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.logo {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+.logo img {
+  display: block;
 }
 .actions {
   justify-content: center;
