@@ -337,7 +337,7 @@ export function writeText({ layout, x, y, pen, ink, seed, cloth = 1, used = 0, t
       words[words.length - 1][1] = i;
     });
     const [from, to] = words[Math.max(0, words.length - 2)] ?? [0, -1];
-    write(ctx, layout, x - left + cap * 0.045, y - top - cap * 0.03, pen, ink, seed + 5, (i) => i >= from && i <= to);
+    write(ctx, layout, x - left + cap * 0.008, y - top - cap * 0.022, pen, ink, seed, (i) => i >= from && i <= to);
   }
   let thumb;
   if (finger) {
