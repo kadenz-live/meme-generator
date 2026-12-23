@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,nofollow">
+    <meta name="referrer" content="no-referrer">
+    <title>Meme-Generator | Kadenz</title>
+    <meta name="description" content="Zahlen eintragen, teilen. Alles bleibt auf Deinem Gerät.">
+    <meta property="og:site_name" content="Kadenz">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Meme-Generator für die Livemusik-Szene">
+    <meta property="og:description" content="Zahlen eintragen, teilen. Alles bleibt auf Deinem Gerät.">
+    <meta property="og:image" content="img/og.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="js/main.js"></script>
+  </head>
+  <body>
+    <noscript><p class="page">Der Meme-Generator braucht JavaScript. The meme generator needs JavaScript.</p></noscript>
+    <div class="page" id="app" hidden>
+      <header>
+        <div class="languages" role="group" data-i18n-label="language">
+          <button type="button" class="chip" data-language="de" lang="de">Deutsch</button>
+          <button type="button" class="chip" data-language="en" lang="en">English</button>
+        </div>
+        <h1 data-i18n="title"></h1>
+        <p class="intro" data-i18n="intro"></p>
+      </header>
+
+      <main>
+        <section class="preview" data-i18n-label="preview">
+          <canvas id="picture" width="1080" height="1350" role="img"></canvas>
+          <div class="actions">
+            <button type="button" class="chip primary" id="share" data-i18n="share" hidden></button>
+            <button type="button" class="chip primary" id="download" data-i18n="download"></button>
+            <button type="button" class="chip" id="copy" data-i18n="copy" hidden></button>
+          </div>
+          <p class="status" id="status" role="status"></p>
+          <p class="cta">
+            <a href="https://kadenz.live/mitmachen/venues?utm_source=meme&amp;utm_medium=web&amp;utm_campaign=meme-generator" data-i18n="cta"></a>
+          </p>
+        </section>
+
+        <div class="controls">
+          <fieldset>
+            <legend data-i18n="size"></legend>
+            <div class="chips">
+              <button type="button" class="chip" data-size="feed" data-i18n="feed" aria-pressed="true"></button>
+              <button type="button" class="chip" data-size="story" data-i18n="story" aria-pressed="false"></button>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend data-i18n="text"></legend>
+            <label>
+              <span data-i18n="fieldTitle"></span>
+              <input type="text" name="title" maxlength="60" autocomplete="off">
+            </label>
+            <div id="rows"></div>
+            <label>
+              <span data-i18n="fieldSource"></span>
+              <input type="text" name="source" maxlength="48" autocomplete="off">
+            </label>
+            <button type="button" class="chip" id="reset" data-i18n="reset"></button>
+          </fieldset>
+        </div>
+      </main>
+
+      <footer>
+        <nav data-i18n-label="legal">
+          <a href="https://kadenz.live/legal/impressum" data-i18n="imprint"></a>
+          <a href="https://kadenz.live/legal/datenschutz" data-i18n="privacy"></a>
+        </nav>
+      </footer>
+    </div>
+
+    <template id="row">
+      <div class="row">
+        <label class="grow">
+          <span data-i18n="fieldLabel"></span>
+          <input type="text" maxlength="32" autocomplete="off">
+        </label>
+        <label class="value">
+          <span data-i18n="fieldValue"></span>
+          <input type="number" inputmode="numeric" min="0" max="100" autocomplete="off">
+        </label>
+      </div>
+    </template>
+  </body>
+</html>

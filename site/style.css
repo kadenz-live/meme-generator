@@ -1,0 +1,228 @@
+/* Antonio and Inter are self-hosted, SIL OFL 1.1: see fonts/*-OFL.txt. */
+@font-face {
+  font-family: Antonio;
+  font-weight: 100 700;
+  font-display: swap;
+  src: url("fonts/Antonio-latin-ext-wght.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF,
+    U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: Antonio;
+  font-weight: 100 700;
+  font-display: swap;
+  src: url("fonts/Antonio-latin-wght.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: Inter;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("fonts/Inter-latin-ext-wght.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF,
+    U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: Inter;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("fonts/Inter-latin-wght.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  --ink: #1c1c1c;
+  --paper: #f4f2ec;
+  --bronze: #c8a56f;
+  --muted: #55534f;
+  --line: #6f6d68;
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1rem/1.5 Inter, system-ui, sans-serif;
+  overflow-wrap: break-word;
+}
+
+.page {
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+header {
+  border-bottom: 0.25rem solid var(--bronze);
+  margin-bottom: 1.5rem;
+  padding-bottom: 1rem;
+}
+h1 {
+  font: 700 clamp(2.25rem, 8vw, 3rem) / 1.1 Antonio, sans-serif;
+  text-transform: uppercase;
+  margin: 1rem 0 0.5rem;
+}
+.intro {
+  margin: 0;
+  max-width: 40rem;
+  color: var(--muted);
+}
+
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+}
+@media (min-width: 60rem) {
+  main {
+    grid-template-columns: minmax(0, 26rem) minmax(0, 1fr);
+    align-items: start;
+  }
+  .preview {
+    position: sticky;
+    top: 1rem;
+  }
+}
+
+canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  width: auto;
+  height: auto;
+  margin: 0 auto;
+}
+
+.languages,
+.actions,
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.languages {
+  justify-content: flex-end;
+}
+.actions {
+  justify-content: center;
+  margin-top: 0.75rem;
+}
+
+.chip {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.chip:hover {
+  border-color: var(--ink);
+}
+.chip[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+.chip.primary {
+  background: var(--bronze);
+  border-color: var(--ink);
+  font-weight: 600;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.status {
+  min-height: 1.5rem;
+  margin: 0.5rem 0 0;
+  text-align: center;
+}
+.cta {
+  text-align: center;
+  font-size: 0.875rem;
+}
+a {
+  color: var(--ink);
+  text-underline-offset: 0.25em;
+}
+
+fieldset {
+  min-width: 0;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  border: 0;
+}
+legend {
+  padding: 0;
+  margin-bottom: 0.5rem;
+  font: 700 1.25rem/1.3 Antonio, sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+label {
+  display: block;
+  font-size: 0.875rem;
+  margin-bottom: 0.75rem;
+}
+label span {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+.row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.value {
+  width: 7rem;
+  flex: none;
+}
+
+footer {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+}
+footer a {
+  display: inline-block;
+  padding: 0.5rem 0;
+}
