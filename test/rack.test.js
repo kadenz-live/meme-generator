@@ -1,52 +1,70 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { TEXTS, pickLanguage, translate } from "../site/js/i18n.js";
-import { letter, letteringWidth } from "../site/js/lettering.js";
-import { CAMPAIGN, SIZES, WATERMARK, WATERMARK_GAP, barLength, barUnit, clampValue, cutTape, labelLayout, renderRack, titleLayout, watermarkWidth } from "../site/js/rack.js";
+import { letteringWidth } from "../site/js/lettering.js";
+import { noiseTile } from "../site/js/noise.js";
+import { INKS, PENS, layoutText, writeText } from "../site/js/pen.js";
+import { CAMPAIGN, LOOK, OPTIONS, SIZES, WATERMARK, WATERMARK_GAP, barLength, barUnit, clampValue, cutTape, renderRack, stickerBox } from "../site/js/rack.js";
+import { counters, titleLayout } from "../site/js/stencil.js";
 
 /** Records what is drawn; glyphs are half as wide as the font size. */
-function fakeContext() {
+function fakeContext(canvas = {}) {
   const texts = [];
   const images = [];
   const points = [];
   const filled = [];
-  const ctx = {
+  const known = {
+    canvas,
     font: "",
     measureText(text) {
       return { width: text.length * Number(/(\d+)px/.exec(this.font)[1]) * 0.5 };
     },
     fillText: (text) => texts.push(text),
-    drawImage: (_image, ...rest) => images.push(rest),
+    drawImage: (...call) => images.push(call),
     moveTo: (x, y) => points.push([x, y]),
     lineTo: (x, y) => points.push([x, y]),
     fillRect(...box) {
       filled.push([this.fillStyle, ...box]);
     },
-    rect() {},
-    clip() {},
-    arc() {},
-    beginPath() {},
-    fill() {},
-    stroke() {},
-    save() {},
-    restore() {},
+    getImageData: (_x, _y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    createLinearGradient: () => ({ addColorStop() {} }),
   };
+  // Every other drawing command does nothing.
+  const ctx = new Proxy(known, { get: (target, name) => (name in target ? target[name] : () => undefined) });
   return { ctx, texts, images, points, filled };
 }
+
+/** Canvases that the modules make for themselves. */
+const sheets = [];
+globalThis.document = {
+  createElement() {
+    const canvas = {};
+    const fake = fakeContext(canvas);
+    canvas.getContext = () => fake.ctx;
+    sheets.push(fake);
+    return canvas;
+  },
+};
+
+/** Boxes [left, top, right, bottom] of the pieces that are laid on the picture at their own size. */
+const pieces = (images) =>
+  images.filter((call) => call.length === 3).map(([canvas, x, y]) => [x, y, x + canvas.width, y + canvas.height]);
 
 const long = "Veranstaltungstechnikerin ".repeat(3).trim();
 const sizes = Object.keys(SIZES);
 
 test("keeps the dots on every umlaut, also when typed as combining marks", () => {
   const strokes = (text) => {
-    const { ctx, points } = fakeContext();
-    letter(ctx, text, 0, 100, 40, "#fff", 1);
+    sheets.length = 0;
+    const layout = layoutText(text, 40, 400, 1, PENS.round);
+    writeText({ layout, x: 0, y: 0, pen: PENS.round, ink: INKS.black, seed: 1 });
+    const { points } = sheets[0];
     return { count: points.length, top: Math.min(...points.map(([, y]) => y)) };
   };
   for (const [umlaut, plain] of [["Ä", "A"], ["Ö", "O"], ["Ü", "U"], ["ä", "a"], ["ö", "o"], ["ü", "u"]]) {
     assert.ok(strokes(umlaut).count > strokes(plain).count, umlaut);
     assert.ok(strokes(umlaut).top < strokes(plain).top, umlaut);
-    assert.equal(strokes(umlaut.normalize("NFD")).count, strokes(umlaut).count);
+    assert.deepEqual(strokes(umlaut.normalize("NFD")), strokes(umlaut));
   }
 });
 
@@ -58,11 +76,12 @@ test("writes sharp s and capital sharp s as SS", () => {
 test("writes accented letters without their own drawing without the accent", () => {
   assert.equal(letteringWidth("é ç ñ"), letteringWidth("e c n"));
   assert.equal(letteringWidth("so…"), letteringWidth("so..."));
+  assert.equal(letteringWidth("Łø"), letteringWidth("Lo"));
 });
 
 test("has a drawing for every character of the start text and the umlauts", () => {
   const space = letteringWidth(" ");
-  const all = [...CAMPAIGN.labels, CAMPAIGN.source, "ÄÖÜ0123456789!?-+/%()"].join("");
+  const all = [...CAMPAIGN.labels, CAMPAIGN.source, "ÄÖÜ0123456789!?-+&/%()"].join("");
   for (const character of all.replace(/ /g, "")) assert.notEqual(letteringWidth(character), space, character);
 });
 
@@ -73,7 +92,7 @@ test("clamps values to whole numbers from 0 to 100", () => {
   assert.ok(Math.abs(barLength(50) - 355) < 1e-9);
 });
 
-test("shortens all bars alike only when the last one would reach the watermark", () => {
+test("shortens all bars alike only when the last one would reach the sticker", () => {
   assert.equal(barUnit(3, 260), 7.1);
   const unit = barUnit(100, 260);
   assert.ok(unit < 7.1);
@@ -81,53 +100,107 @@ test("shortens all bars alike only when the last one would reach the watermark",
 });
 
 for (const size of sizes) {
-  test(`keeps the watermark area free in the ${size} picture`, () => {
-    const { ctx, points, texts } = fakeContext();
-    renderRack(ctx, size, { title: long, labels: Array(5).fill(long), values: Array(5).fill(100), source: long });
-    const { shift } = SIZES[size];
-    // Watermark: 74 px type and the sign of the logo, right edge 930, baseline 1182.
-    ctx.font = "700 74px Antonio";
-    const left = 930 - watermarkWidth(ctx);
-    assert.ok(left < 930 - WATERMARK.length * 74 * 0.5);
-    const inside = points.filter(([x, y]) => x > left - 8 && x <= 930 && y > 1182 - 74 + shift && y < 1190 + shift);
-    assert.deepEqual(inside, []);
-    const lastRow = points.filter(([, y]) => y >= 1112 + shift && y <= 1194 + shift).map(([x]) => x);
-    assert.ok(Math.max(...lastRow) <= left - WATERMARK_GAP + 8);
-    assert.equal(texts.at(-1), WATERMARK);
-  });
+  for (const pen of OPTIONS.pen) {
+    const full = { title: long, labels: Array(5).fill(long), values: Array(5).fill(100), source: long };
 
-  test(`keeps long text inside the ${size} picture`, () => {
-    const { ctx, points } = fakeContext();
-    renderRack(ctx, size, { title: long, labels: Array(5).fill(long), values: Array(5).fill(100), source: long });
-    for (const [x, y] of points) {
-      assert.ok(x >= 0 && x <= SIZES[size].width, `x ${x}`);
-      assert.ok(y >= 0 && y <= SIZES[size].height, `y ${y}`);
-    }
-  });
+    test(`keeps the sticker clear of bars and writing in the ${size} picture, pen ${pen}`, () => {
+      sheets.length = 0;
+      const { ctx, images, points } = fakeContext();
+      renderRack(ctx, size, full, {}, { ...LOOK, pen });
+      const { shift } = SIZES[size];
+      const { left, right, top, bottom } = stickerBox(ctx);
+      assert.ok(right <= 965, "inside the frame of the case");
+      const bars = points.filter(([x, y]) => x < left && y >= 1112 + shift && y <= 1194 + shift).map(([x]) => x);
+      assert.ok(Math.max(...bars) < left - WATERMARK_GAP);
+      // The sticker comes last; labels and the source line start further left.
+      const [value, ...others] = pieces(images).slice(0, -1).filter(([x, y]) => x > 250 && y > 1036 + shift);
+      assert.equal(others.length, 0);
+      // The sheet of a value has 97 px of empty room on its right; a slanted figure may lean 20 px into it.
+      assert.ok(value[2] - 77 <= left);
+      // It may lie on the edge of the tape above and below, but not on the writing.
+      assert.ok(top >= 1036 + 70 - 15 && bottom <= 1202 + 11);
+      assert.ok(sheets.some(({ texts }) => texts.includes(WATERMARK)));
+    });
+
+    test(`keeps long text inside the case in the ${size} picture, pen ${pen}`, () => {
+      const { ctx, images } = fakeContext();
+      renderRack(ctx, size, full, {}, { ...LOOK, pen });
+      const { width, height } = SIZES[size];
+      const boxes = pieces(images);
+      assert.equal(boxes.length, 13, "title, five values, five labels, source, sticker");
+      for (const [left, top, right, bottom] of boxes) assert.ok(left >= 0 && top >= 0 && right <= width && bottom <= height);
+      const strips = images.filter(([canvas]) => [64, 66, 70, 44].includes(canvas.height));
+      assert.equal(strips.length, 6);
+      for (const [canvas, x] of strips) assert.ok(x + canvas.width <= 931, `${x + canvas.width}`);
+    });
+  }
 }
 
-test("leaves the stencil bridges unpainted instead of painting them over", () => {
-  const { ctx, filled } = fakeContext();
-  const strip = { image: {}, width: 1420, height: 164 };
-  renderRack(ctx, "feed", { ...CAMPAIGN, title: "ABDOPQR 04689" }, { case: { feed: {} }, bars: Array(5).fill(strip), label: strip });
-  // Only the two lines of the logo sign are plain rectangles.
-  assert.deepEqual(filled.map(([color]) => color), ["#c8a56f", "#c8a56f"]);
+test("finds the parts that would fall out of a stencil", () => {
+  const letter = (rows) => counters(Uint8Array.from(rows.join(""), (c) => (c === "#" ? 255 : 0)), rows[0].length, rows.length);
+  const ring = ["..........", ".########.", ".#......#.", ".#......#.", ".########.", ".........."];
+  assert.equal(letter(ring).length, 1);
+  assert.equal(letter(ring.with(3, "........#.")).length, 0);
+});
+
+test("draws a picture without any layer, with every choice", () => {
+  for (const wear of OPTIONS.wear) {
+    for (const pen of OPTIONS.pen) {
+      for (const tape of OPTIONS.tape) {
+        const { ctx, images } = fakeContext();
+        renderRack(ctx, "feed", CAMPAIGN, {}, { wear, pen, tape });
+        assert.equal(images.length, 13, "title, five values, five labels, source, sticker");
+      }
+    }
+  }
+});
+
+test("makes only the piece again that has changed", () => {
+  const layers = {};
+  const draw = (chart, look = LOOK, size = "feed") => {
+    const { ctx, images } = fakeContext();
+    renderRack(ctx, size, chart, layers, look);
+    return images.map(([canvas]) => canvas);
+  };
+  const changed = (before, after) => after.filter((canvas) => !before.includes(canvas)).length;
+  const start = draw(CAMPAIGN);
+  assert.equal(changed(start, draw(CAMPAIGN)), 0);
+  assert.equal(changed(start, draw({ ...CAMPAIGN, source: "Quelle: Bus." })), 1);
+  assert.equal(changed(draw(CAMPAIGN), draw(CAMPAIGN, { ...LOOK, wear: "years" })), 2);
+  assert.equal(changed(draw(CAMPAIGN), draw(CAMPAIGN, { ...LOOK, tape: "black" })), 6);
+  assert.equal(changed(draw(CAMPAIGN), draw(CAMPAIGN, { ...LOOK, pen: "round" })), 11);
+  assert.equal(changed(draw(CAMPAIGN), draw(CAMPAIGN, LOOK, "story")), 1);
+});
+
+test("starts with two festival summers, chisel tip and white tape", () => {
+  assert.deepEqual(LOOK, { wear: "summers", pen: "chisel", tape: "white" });
+});
+
+test("levels the noise, so that a threshold is a share of the area", () => {
+  const tile = noiseTile(64, [8, 16], 1);
+  const share = tile.filter((value) => value > 0.9).length / tile.length;
+  assert.ok(Math.abs(share - 0.1) < 0.01, `${share}`);
+  assert.deepEqual(tile, noiseTile(64, [8, 16], 1));
 });
 
 test("fits the torn end of a strip to the height it has where it is cut", () => {
   const { ctx, images } = fakeContext();
   const edges = Array.from({ length: 1420 }, (_, x) => (x < 1200 ? { top: 0, thick: 160 } : { top: 20, thick: 80 }));
   cutTape(ctx, { width: 1420, height: 164, edges, end: { width: 82 } }, { x: 0, y: 0, w: 300, h: 164 });
-  const [left, end] = images;
+  const [left, end] = images.map(([, ...rest]) => rest);
   assert.ok(left[2] > 300 - 82, "the strip runs on below the soft end");
   assert.deepEqual([end[5], end[7]], [-40, 328]);
 });
 
 test("shrinks a long label instead of leaving the case", () => {
-  assert.equal(labelLayout("Gaffa", 146, 40).cap, 40);
-  const fitted = labelLayout(long, 146, 40);
-  assert.ok(fitted.cap < 40);
-  assert.ok(146 + fitted.width <= 930.01);
+  for (const pen of Object.values(PENS)) {
+    assert.equal(layoutText("Gaffa", 40, 784, 1, pen).size, 40);
+    const fitted = layoutText(long, 40, 784, 1, pen);
+    assert.ok(fitted.size < 40);
+    assert.ok(fitted.width <= 784.01);
+    const [first, last] = [fitted.items[0], fitted.items.at(-1)];
+    assert.ok(last.sx < first.sx, "it gets tight at the end");
+  }
 });
 
 test("sets the title in two lines and shrinks long words", () => {
@@ -136,12 +209,23 @@ test("sets the title in two lines and shrinks long words", () => {
   assert.ok(titleLayout(ctx, long).size < titleLayout(ctx, "Gaffa").size);
 });
 
+test("gives dots on the second line of the title more room", () => {
+  const { ctx } = fakeContext();
+  const lead = (title) => {
+    const { lines, baselines } = titleLayout(ctx, title);
+    assert.equal(lines.length, 2);
+    return baselines[1] - baselines[0];
+  };
+  assert.ok(lead("Was wir zum Proben brauchen Übung") > lead("Was wir zum Proben brauchen Ruhe"));
+  assert.equal(lead("Was wir zum Proben brauchen Übung"), lead("Was wir zum Proben brauchen Übung".normalize("NFD")));
+});
+
 for (const w of [28, 300, 710]) {
   test(`cuts a bar to ${w} without stretching and keeps both torn ends`, () => {
     const { ctx, images } = fakeContext();
     cutTape(ctx, { width: 1420, height: 164 }, { x: 10, y: 0, w, h: 82 });
-    for (const [, , sourceWidth, , , , drawnWidth] of images) assert.ok(Math.abs(drawnWidth - sourceWidth / 2) < 1e-9);
-    const [left, right] = images;
+    for (const [, , , sourceWidth, , , , drawnWidth] of images) assert.ok(Math.abs(drawnWidth - sourceWidth / 2) < 1e-9);
+    const [left, right] = images.map(([, ...rest]) => rest);
     assert.equal(left[0], 0);
     assert.equal(right[0] + right[2], 1420);
     assert.ok(Math.abs(right[4] + right[6] - (10 + w)) < 1e-9);

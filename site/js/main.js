@@ -1,5 +1,5 @@
 import { pickLanguage, translate } from "./i18n.js";
-import { CAMPAIGN, ROWS, SIZES, clampValue, loadFonts, loadLayers, renderRack } from "./rack.js";
+import { CAMPAIGN, LOOK, ROWS, SIZES, clampValue, loadFonts, loadLayers, renderRack } from "./rack.js";
 
 const $ = (selector) => document.querySelector(selector);
 const canvas = $("#picture");
@@ -8,14 +8,16 @@ const status = $("#status");
 
 const fresh = () => ({ ...CAMPAIGN, labels: [...CAMPAIGN.labels], values: [...CAMPAIGN.values] });
 let chart = fresh();
+let look = { ...LOOK };
 let size = "feed";
 let language = pickLanguage(navigator.languages);
 let layers;
 // Made ahead of the click: phones only open the share sheet or the clipboard
-// straight from the tap, not after a wait for the PNG. `pending` covers a tap
-// that comes before the PNG of the latest change is finished.
+// straight from the tap, not after a wait for the PNG.
 let ready = null;
-let pending = null;
+/** The next redraw and the PNG that follows it, while they are still to come. */
+let frame = 0;
+let timer = 0;
 
 const t = (key, values) => translate(language, key, values);
 
@@ -55,22 +57,48 @@ function describe() {
   canvas.setAttribute("aria-label", t("previewLabel", { text: spoken }));
 }
 
+/** Redraws with the next frame, so that several changes in between cost only one picture. */
 function draw() {
   describe();
   ready = null;
-  if (!layers) return;
-  renderRack(ctx, size, chart, layers);
-  const name = `kadenz-meme-${size}.png`;
-  const next = new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(new File([blob], name, { type: "image/png" })) : reject(new Error("no blob"))), "image/png"),
-  );
-  pending = next;
-  next.then(
-    (file) => {
-      if (next === pending) ready = file;
-    },
-    () => undefined,
-  );
+  clearTimeout(timer);
+  timer = 0;
+  if (layers && !frame) frame = requestAnimationFrame(paint);
+}
+
+function paint() {
+  frame = 0;
+  renderRack(ctx, size, chart, layers, look);
+  // The PNG waits until the typing pauses.
+  clearTimeout(timer);
+  const mine = setTimeout(() => {
+    canvas.toBlob((blob) => {
+      if (blob && mine === timer) ready = png(blob);
+    }, "image/png");
+  }, 150);
+  timer = mine;
+}
+
+const png = (part) => new File([part], `kadenz-meme-${size}.png`, { type: "image/png" });
+
+/**
+ * The PNG of the latest change, for a tap that comes before it is ready. Made on
+ * the spot: toBlob() waits for an idle browser, in Chromium for up to seven seconds.
+ */
+function pictureNow() {
+  if (frame) {
+    cancelAnimationFrame(frame);
+    paint();
+  }
+  if (ready) return ready;
+  const bytes = atob(canvas.toDataURL("image/png").split(",")[1]);
+  return png(Uint8Array.from(bytes, (c) => c.charCodeAt(0)));
+}
+
+function setLook(change) {
+  look = { ...look, ...change };
+  document.querySelectorAll("[data-option]").forEach((button) => button.setAttribute("aria-pressed", look[button.dataset.option] === button.dataset.value));
+  draw();
 }
 
 function setSize(next) {
@@ -98,8 +126,8 @@ function setLanguage(next) {
 async function withPicture(action) {
   status.textContent = "";
   try {
-    if (!pending) throw new Error("no picture yet");
-    await action(ready ?? (await pending));
+    if (!layers) throw new Error("no picture yet");
+    await action(pictureNow());
   } catch (error) {
     if (error.name === "AbortError") return;
     status.textContent = t("failed");
@@ -137,17 +165,20 @@ for (const name of ["title", "source"]) {
 $("#reset").addEventListener("click", () => {
   chart = fresh();
   fill();
-  draw();
+  setLook(LOOK);
 });
 document.querySelectorAll("[data-size]").forEach((button) => button.addEventListener("click", () => setSize(button.dataset.size)));
+document.querySelectorAll("[data-option]").forEach((button) => button.addEventListener("click", () => setLook({ [button.dataset.option]: button.dataset.value })));
 document.querySelectorAll("[data-language]").forEach((button) => button.addEventListener("click", () => setLanguage(button.dataset.language)));
 
 buildRows();
 fill();
+setLook(LOOK);
 setLanguage(language);
 $("#app").hidden = false;
 
 const [loaded] = await Promise.all([loadLayers(), loadFonts().catch(() => undefined)]);
 layers = loaded;
-draw();
+describe();
+paint();
 canvas.dataset.ready = "true";

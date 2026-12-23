@@ -2,8 +2,8 @@
 
 A single static web page: a flight case lid with a chart made of gaffer tape. Change the
 title, the five labels and values and the source line, then share, download or copy the
-picture as a PNG in feed (1080 x 1350) or story (1080 x 1920) format. The interface is
-German or English.
+picture as a PNG in feed (1080 x 1350) or story (1080 x 1920) format. Choose how worn the
+case is, the pen and the colour of the label tape. The interface is German or English.
 
 Plain JavaScript (ES modules), no framework, no build step. Everything happens in your
 browser: no upload, no cookies, no storage, no analytics, no requests to other hosts.
@@ -28,16 +28,31 @@ If Chromium for Playwright is missing: `npx playwright install chromium`.
 `site/js/rack.js` draws on a canvas, in this order:
 
 1. the empty flight case (`img/case-*.webp`),
-2. the title in Antonio, with stencil bridges through the closed letters: they get no paint,
-   so the case shows through,
+2. the title in Antonio, sprayed through a stencil (`stencil.js`),
 3. per row: a strip of tape cut (never stretched) to the length of the value, the number,
-   and the label on black tape,
+   and the label on white or black tape (`pen.js`),
 4. the lead lying across the lid (`img/cable-*.webp`),
-5. the source line and the `kadenz.live` watermark with the end repeat of the Kadenz logo.
+5. the source line and a sticker with `kadenz.live` and the end repeat of the Kadenz logo
+   (`sticker.js`).
 
-The hand-written capitals are single strokes defined in `site/js/lettering.js`. Their
-slight unsteadiness is seeded, so the picture does not flicker while you type. If the last
-bar would run into the watermark, all bars are shortened by the same factor.
+If a picture layer is missing, a plain shape is drawn instead. If the last bar would run into
+the sticker, all bars are shortened by the same factor.
+
+**Stencil.** The bridges are found on the letter itself: every closed part has to be held by
+the plate, otherwise it would fall out. Then comes the wear: scratches, rubbed paint, a
+ratchet strap, a label that was pulled off. It belongs to the case and not to the text, so it
+stays where it is while you type. Scratches in the photo also go through the paint. The paint
+has a little body: its edges catch the light from the upper left and throw a thin shadow. The
+three degrees are set in `WEAR`, here and in `sticker.js`.
+
+**Pen.** The capitals are single strokes, with a second form for some letters
+(`lettering.js`). A tip is moved along them: a wedge, a circle or a felt that is nearly dry.
+Width follows speed, ink collects where the hand stops, and the last letters get tight when
+the tape runs out. The three pens are set in `PENS`.
+
+All chance comes from seeded numbers (`noise.js`), so the same text always gives the same
+picture. The picture is redrawn at most once per frame, and only the pieces that changed are
+made again.
 
 ## Deployment
 

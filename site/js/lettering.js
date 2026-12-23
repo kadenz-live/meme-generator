@@ -65,74 +65,39 @@ const G = {
 G["Ä"] = [G.A[0], [...G.A[1], ...dots(0.12, 0.46)]];
 G["Ö"] = [G.O[0], [...G.O[1], ...dots(0.16, 0.42)]];
 G["Ü"] = [G.U[0], [...G.U[1], ...dots(0.14, 0.4)]];
+G["&"] = [0.6, [s([0.58, 0.02], [0.3, 0.46], [0.13, 0.76], [0.2, 0.97], [0.37, 0.94], [0.38, 0.74], [0.16, 0.5], [0.01, 0.26], [0.1, 0.03], [0.32, 0.02], [0.5, 0.2], [0.58, 0.42])]];
 
-const ALIASES = { '"': "“", "”": "“", "‘": "'", "’": "'", "–": "-", "—": "-", ";": "," };
-const TRACK = 0.2;
-const SPACE = 0.34;
+/** Other ways the same hand builds a letter. Picked per letter, so repeats differ. */
+const ALT = {
+  A: [[0.6, [l([0.31, 1.02], [0, 0]), l([0.3, 0.97], [0.61, -0.02]), l([0.06, 0.3], [0.56, 0.33])]]],
+  E: [[0.47, [l([0.02, 1], [0, 0]), l([0, 0.98], [0.46, 1]), l([0.01, 0.5], [0.37, 0.53]), l([-0.01, 0.02], [0.47, 0.01])]]],
+  F: [[0.46, [l([0.02, 1], [0.01, -0.03]), l([-0.03, 0.97], [0.47, 1]), l([0.01, 0.5], [0.36, 0.52])]]],
+  G: [[0.6, [s([0.54, 0.88], [0.34, 1], [0.12, 0.86], [0.01, 0.5], [0.09, 0.14], [0.3, 0], [0.5, 0.1], [0.57, 0.38]), l([0.36, 0.4], [0.62, 0.42])]]],
+  H: [[0.56, [l([0.02, 1], [0.01, -0.02]), l([0.02, 0.48], [0.54, 0.51]), l([0.54, 1.02], [0.56, 0])]]],
+  K: [[0.55, [l([0.02, 1], [0, 0]), l([0.52, 0.98], [0.04, 0.42], [0.54, 0.01])]]],
+  M: [[0.72, [l([0.03, 0], [0.04, 1]), l([0.04, 0.98], [0.37, 0.34], [0.68, 0.99], [0.7, 0])]]],
+  N: [[0.58, [l([0.02, 0], [0.01, 1]), l([0.01, 0.98], [0.56, 0.03]), l([0.57, 1.02], [0.56, 0])]]],
+  R: [[0.54, [l([0.02, 1], [0, 0]), s([-0.03, 0.96], [0.3, 1], [0.5, 0.78], [0.38, 0.54], [0.06, 0.46]), l([0.12, 0.47], [0.56, 0.02])]]],
+  S: [[0.5, [s([0.46, 0.92], [0.24, 1], [0.05, 0.84], [0.1, 0.62], [0.36, 0.47], [0.48, 0.24], [0.34, 0.03], [0.14, 0], [0, 0.09])]]],
+  T: [[0.58, [l([0.28, 1], [0.29, -0.02]), l([-0.01, 1], [0.6, 0.97])]]],
+};
+
+const ALIASES = { '"': "“", "”": "“", "‘": "'", "’": "'", "–": "-", "—": "-", ";": ",", Ł: "L", Ø: "O", Đ: "D" };
+export const TRACK = 0.235;
+export const SPACE = 0.34;
 
 /** An accented letter without its own drawing is written without the accent, not left out. */
 const drawable = (c) => ALIASES[c] ?? (G[c] ? c : c.normalize("NFD")[0]);
 
-const characters = (text) =>
-  Array.from(text.normalize("NFC").toLocaleUpperCase("de").replace(/&/g, "+").replace(/…/g, "...").replace(/ẞ/g, "SS"), drawable);
+export const characters = (text) =>
+  Array.from(text.normalize("NFC").toLocaleUpperCase("de").replace(/…/g, "...").replace(/ẞ/g, "SS"), drawable);
+
+/** [width, strokes] of a letter; `pick` (0 to 1) chooses the form. Undefined for a space or an unknown sign. */
+export function glyph(c, pick = 0) {
+  const forms = ALT[c] ? [G[c], ...ALT[c]] : [G[c]];
+  return forms[Math.floor(pick * forms.length)];
+}
 
 /** Width in units of the cap height. Unknown characters count as a space. */
 export const letteringWidth = (text) =>
   characters(text).reduce((sum, c) => sum + (G[c] ? G[c][0] + TRACK : SPACE), 0);
-
-/** Catmull-Rom through the points, as the source does. */
-function smooth(points) {
-  const p = [points[0], ...points, points[points.length - 1]];
-  const out = [];
-  for (let i = 1; i < p.length - 2; i += 1) {
-    const [a, b, c, d] = [p[i - 1], p[i], p[i + 1], p[i + 2]];
-    for (let step = 0; step < 10; step += 1) {
-      const t = step / 10;
-      const at = (k) =>
-        0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t ** 3);
-      out.push([at(0), at(1)]);
-    }
-  }
-  return [...out, p[p.length - 2]];
-}
-
-/** The same "random" numbers for the same seed, so typing does not make the picture flicker. */
-export function seeded(seed) {
-  let state = (seed % 2147483646) + 1;
-  return () => {
-    state = (state * 48271) % 2147483647;
-    return state / 2147483647;
-  };
-}
-
-/** Writes with the baseline at y, slightly unsteady like a marker. */
-export function letter(ctx, text, x, y, cap, color, seed) {
-  const next = seeded(seed);
-  const wobble = (amount) => (next() - 0.5) * 2 * amount;
-  let cursor = x;
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = cap * 0.15;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  for (const c of characters(text)) {
-    const glyph = G[c];
-    if (!glyph) {
-      cursor += SPACE * cap;
-      continue;
-    }
-    const [lean, lift] = [0.05 + wobble(0.035), wobble(0.03)];
-    for (const [kind, raw] of glyph[1]) {
-      const points = raw.map(([px, py]) => [px + wobble(0.018), py + wobble(0.018)]);
-      ctx.beginPath();
-      (kind === "s" ? smooth(points) : points).forEach(([px, py], i) => {
-        const [cx, cy] = [cursor + (px + lean * py) * cap, y - (py + lift) * cap];
-        if (i) ctx.lineTo(cx, cy);
-        else ctx.moveTo(cx, cy);
-      });
-      ctx.stroke();
-    }
-    cursor += (glyph[0] + TRACK + wobble(0.02)) * cap;
-  }
-  ctx.restore();
-}
