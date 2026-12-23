@@ -25,6 +25,7 @@ export const TEXTS = {
     legal: "Rechtliches",
     imprint: "Impressum",
     privacy: "Datenschutz",
+    hosting: "Diese Seite liegt bei GitHub. Beim Aufruf erfährt GitHub Deine IP-Adresse.",
   },
   en: {
     title: "Meme generator",
@@ -51,6 +52,7 @@ export const TEXTS = {
     legal: "Legal",
     imprint: "Imprint",
     privacy: "Privacy",
+    hosting: "This page is hosted by GitHub. When you open it, GitHub learns your IP address.",
   },
 };
 
