@@ -1,9 +1,13 @@
 /**
  * The flight case with the gaffer tape chart, rebuilt on a canvas.
- * Layers: empty case, tape strips with torn ends, lettering, watermark.
+ * Layers: empty case, sprayed title, tape strips with torn ends, lettering, sticker.
  * All positions are in picture pixels (1080 wide).
  */
-import { letter, letteringWidth, seeded } from "./lettering.js";
+import { letteringWidth } from "./lettering.js";
+import { seeded, sheet } from "./noise.js";
+import { INKS, PENS, layoutText, writeText } from "./pen.js";
+import { sprayTitle } from "./stencil.js";
+import { makeSticker, stickOn } from "./sticker.js";
 
 export const SIZES = {
   /** `shift`: how far the case sits lower than in the feed picture. */
@@ -22,6 +26,14 @@ export const CAMPAIGN = {
   values: [12, 88, 64, 100, 3],
   source: "Quelle: jede Tontechnikerin, jeden Abend.",
 };
+
+/** The choices of the visitor, the first of each being the one that is set at the start. */
+export const OPTIONS = {
+  wear: ["summers", "shows", "years"],
+  pen: ["chisel", "round", "dry"],
+  tape: ["white", "black"],
+};
+export const LOOK = Object.fromEntries(Object.entries(OPTIONS).map(([name, values]) => [name, values[0]]));
 
 const picture = (name) =>
   new Promise((resolve) => {
@@ -66,6 +78,28 @@ function strip(image) {
   return { image, width, height, edges, end };
 }
 
+/** The label tape in both colours, made from one picture: without its colour cast and the rest of a line at its end. */
+function labelTapes(image) {
+  const dye = (color) => {
+    const [canvas, ctx] = sheet(image.width - 3, image.height);
+    ctx.drawImage(image, 0, 0);
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const { data } = pixels;
+    for (let i = 0; i < data.length; i += 4) {
+      const [r, g, b] = color(data[i] * 0.4 + data[i + 1] * 0.4 + data[i + 2] * 0.2);
+      data[i] = r;
+      data[i + 1] = g;
+      data[i + 2] = b;
+    }
+    ctx.putImageData(pixels, 0, 0);
+    return strip(canvas);
+  };
+  return {
+    black: dye((light) => [light * 0.92, light * 0.88, light * 0.84]),
+    white: dye((light) => [1, 0.98, 0.925].map((part) => (128 + Math.min(1, light / 74) * 90) * part)),
+  };
+}
+
 /** Picture layers: empty case, tape, label tape and the lead lying across the lid. */
 export async function loadLayers() {
   const [feed, story, feedCable, storyCable, label, ...bars] = await Promise.all(
@@ -74,7 +108,7 @@ export async function loadLayers() {
   return {
     case: { feed, story },
     cable: { feed: feedCable, story: storyCable },
-    label: label && strip(label),
+    label: label && labelTapes(label),
     bars: bars.every(Boolean) ? bars.map(strip) : undefined,
   };
 }
@@ -89,10 +123,12 @@ const BARS = [[142, 470, 78], [140, 627, 84], [128, 785, 84], [122, 949, 86], [1
 const UNIT = 7.1;
 const MIN_BAR = 28;
 const RIGHT = 930;
-/** Clear space between the last bar's value and the watermark. */
+/** Clear space between the last bar's value and the sticker. */
 export const WATERMARK_GAP = 60;
-const TITLE = { x: 165, width: 760, baselines: [270], size: 102 };
-const SOURCE = [160, 1198, 44];
+const LABEL_COLORS = { white: "#cfccc0", black: "#141416" };
+const SOURCE = [160, 1202, 44];
+/** The sticker: right end, middle, turn, size of its print compared to `watermark()`, margin around the print. */
+const STICKER = { right: 936, y: 1154, angle: -0.044, scale: 0.84, margin: [26, 15] };
 
 /** A whole number from 0 to 100; anything else that is typed or passed in is pulled into range. */
 export const clampValue = (value) => Math.min(100, Math.max(0, Math.round(Number(value) || 0)));
@@ -100,12 +136,12 @@ export const clampValue = (value) => Math.min(100, Math.max(0, Math.round(Number
 export const barLength = (value, unit = UNIT) => Math.max(MIN_BAR, clampValue(value) * unit);
 
 /**
- * The last bar shares its row with the watermark. If it would run into it, all
+ * The last bar shares its row with the sticker. If it would run into it, all
  * bars get shorter by the same factor, so they still compare correctly.
  */
-export function barUnit(last, watermarkWidth) {
+export function barUnit(last, stickerWidth) {
   const number = letteringWidth("100") * 47;
-  const room = RIGHT - watermarkWidth - WATERMARK_GAP - number - 24 - BARS[ROWS - 1][0];
+  const room = RIGHT - stickerWidth - WATERMARK_GAP - number - 24 - BARS[ROWS - 1][0];
   return Math.min(UNIT, room / Math.max(clampValue(last), 1));
 }
 
@@ -162,61 +198,7 @@ function tape(ctx, layer, box, color, seed) {
   cutTape(ctx, layer, box);
 }
 
-/** A label strip as long as its text; long texts get smaller, not wider than the case. */
-export function labelLayout(text, x, cap) {
-  const pad = cap * 0.65;
-  const widest = RIGHT - x - 2 * pad;
-  const size = Math.min(cap, widest / Math.max(letteringWidth(text), 0.01));
-  return { cap: size, width: Math.max(letteringWidth(text) * size, cap) + 2 * pad, pad };
-}
-
 const titleFont = (size) => `700 ${size}px Antonio, sans-serif`;
-
-/** Up to two lines, as large as the case allows. */
-export function titleLayout(ctx, title) {
-  const words = title.toLocaleUpperCase("de").split(/\s+/).filter(Boolean);
-  for (let size = TITLE.size; ; size -= 2) {
-    ctx.font = titleFont(size);
-    const lines = [];
-    for (const word of words) {
-      const joined = lines.length ? `${lines[lines.length - 1]} ${word}` : word;
-      if (lines.length && ctx.measureText(joined).width <= TITLE.width) lines[lines.length - 1] = joined;
-      else lines.push(word);
-    }
-    const fits = lines.length <= 2 && lines.every((line) => ctx.measureText(line).width <= TITLE.width);
-    if (fits || size <= 24) return { size, lines: lines.slice(0, 2) };
-  }
-}
-
-/** Where the bridge crosses a closed letter, as a share of its width: the middle of its hole. */
-const BRIDGES = { A: 0.5, Ä: 0.5, B: 0.53, D: 0.52, O: 0.5, Ö: 0.5, P: 0.54, Q: 0.5, R: 0.53, 0: 0.5, 4: 0.45, 6: 0.5, 8: 0.5, 9: 0.5 };
-
-/**
- * Sprayed through a stencil: the bridges get no paint, so the case shows through.
- * They are left out while drawing. Painting them over in a dark colour leaves
- * black lines, because the case is not one flat colour.
- */
-function stencil(ctx, line, x, y, size) {
-  const gap = size * 0.055;
-  let cursor = x;
-  ctx.fillStyle = PAINT;
-  for (const c of line) {
-    const width = ctx.measureText(c).width;
-    const bridge = BRIDGES[c];
-    if (bridge === undefined) ctx.fillText(c, cursor, y);
-    else {
-      const left = cursor + width * bridge - gap / 2;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(cursor - size, y - size * 1.5, left - cursor + size, size * 2);
-      ctx.rect(left + gap, y - size * 1.5, size * 2, size * 2);
-      ctx.clip();
-      ctx.fillText(c, cursor, y);
-      ctx.restore();
-    }
-    cursor += width;
-  }
-}
 
 /** The end repeat of the Kadenz logo, in units of the logo file: cap height 859, sign 501 wide. */
 const SIGN = { cap: 859.3, above: 93.8, gap: 118, width: 500.8, height: 1046.9, dots: [[65.4, 392.6], [65.4, 654.3]], radius: 65.4, lines: [[208.8, 52], [338.8, 162]] };
@@ -225,7 +207,7 @@ const SIGN = { cap: 859.3, above: 93.8, gap: 118, width: 500.8, height: 1046.9, 
 const signScale = (size) => (size * 0.8655) / SIGN.cap;
 
 /** "kadenz.live" with the sign behind it, built like the word mark. */
-export const watermarkWidth = (ctx) => ctx.measureText(WATERMARK).width + (SIGN.gap + SIGN.width) * signScale(WATERMARK_SIZE);
+const watermarkWidth = (ctx) => ctx.measureText(WATERMARK).width + (SIGN.gap + SIGN.width) * signScale(WATERMARK_SIZE);
 
 function watermark(ctx, right, baseline) {
   const scale = signScale(WATERMARK_SIZE);
@@ -245,7 +227,94 @@ function watermark(ctx, right, baseline) {
   ctx.textAlign = "left";
 }
 
-export function renderRack(ctx, size, chart, layers = {}) {
+/** A piece of label tape, torn at both ends. If the text is longer than the layer, a second piece is stuck on below. */
+function labelTape(ctx, layer, w, h, color, seed) {
+  if (!layer) return drawnTape(ctx, { x: 0, y: 0, w, h }, color, seed);
+  const full = (layer.width * h) / layer.height;
+  if (w > full) {
+    const rest = Math.min(full, w - full + 2 * h);
+    cutTape(ctx, layer, { x: w - rest, y: 0, w: rest, h });
+  }
+  cutTape(ctx, layer, { x: 0, y: 0, w, h });
+  // The layer starts with a clean cut: give the left end the outline of the torn right one.
+  const torn = Math.min(14, w / 3);
+  const [rag, end] = sheet(torn, h);
+  const scale = h / layer.height;
+  end.translate(torn, 0);
+  end.scale(-1, 1);
+  end.drawImage(layer.image, layer.width - torn / scale, 0, torn / scale, layer.height, 0, 0, torn, h);
+  end.setTransform(1, 0, 0, 1, 0, 0);
+  end.globalCompositeOperation = "source-in";
+  end.drawImage(ctx.canvas, 0, 0);
+  ctx.clearRect(0, 0, rag.width, h);
+  ctx.drawImage(rag, 0, 0);
+}
+
+/** Tape with writing on it, as one piece: { canvas, x, y } from the upper left corner of the strip. */
+function label(text, { cap, widest, h, seed, look, layer, ...marks }) {
+  const pen = PENS[look.pen];
+  const layout = layoutText(text, cap, widest, seed, pen);
+  const [canvas, ctx] = sheet(layout.width, h);
+  labelTape(ctx, layer, layout.width, h, LABEL_COLORS[look.tape], seed);
+  const writing = writeText({
+    layout,
+    x: layout.pad,
+    y: h / 2 + layout.size / 2,
+    pen,
+    ink: look.tape === "white" ? INKS.black : INKS.white,
+    seed,
+    used: 1,
+    ...marks,
+    strip: { x: 0, y: 0, w: layout.width, h },
+  });
+  ctx.drawImage(writing.canvas, writing.x, writing.y);
+  return { canvas, x: 0, y: 0 };
+}
+
+function number(value, seed, look) {
+  const pen = PENS[look.pen];
+  const layout = layoutText(String(value), 47, 400, seed, pen);
+  return writeText({ layout, x: 0, y: 0, pen, ink: INKS.white, seed, cloth: 0, used: 0.5 });
+}
+
+/** The latest state of every written or sprayed piece, so that only what changed is made again. */
+const pieces = new WeakMap();
+
+function piece(layers, slot, key, make) {
+  if (!pieces.has(layers)) pieces.set(layers, new Map());
+  const made = pieces.get(layers);
+  if (made.get(slot)?.key !== key) made.set(slot, { key, ...make() });
+  return made.get(slot);
+}
+
+/** Size of the sticker and the room it takes up on the case, turned as it is. */
+export function stickerBox(ctx) {
+  ctx.font = titleFont(WATERMARK_SIZE);
+  const { right, y, angle, scale, margin } = STICKER;
+  const w = (watermarkWidth(ctx) + 2 * margin[0]) * scale;
+  const h = (SIGN.height * signScale(WATERMARK_SIZE) + 2 * margin[1]) * scale;
+  const [cos, sin] = [Math.cos(angle), Math.abs(Math.sin(angle))];
+  const [halfWidth, halfHeight] = [(w * cos + h * sin) / 2, (w * sin + h * cos) / 2];
+  return { w, h, angle, left: right - 2 * halfWidth, right, top: y - halfHeight, bottom: y + halfHeight };
+}
+
+/** Turned and with its shadow, ready to be laid on the picture. */
+function sticker(box, wear) {
+  const { scale, margin } = STICKER;
+  const flat = makeSticker(box.w, box.h, wear, (ctx) => {
+    ctx.save();
+    ctx.scale(scale, scale);
+    watermark(ctx, box.w / scale - margin[0], margin[1] + (SIGN.above + SIGN.cap) * signScale(WATERMARK_SIZE));
+    ctx.restore();
+  });
+  const room = 14;
+  const [x, y] = [Math.floor(box.left) - room, Math.floor(box.top) - room];
+  const [canvas, ctx] = sheet(Math.ceil(box.right) + room - x, Math.ceil(box.bottom) + room - y);
+  stickOn(ctx, flat, { ...box, x: (box.left + box.right) / 2 - x, y: (box.top + box.bottom) / 2 - y });
+  return { canvas, x, y };
+}
+
+export function renderRack(ctx, size, chart, layers = {}, look = LOOK) {
   const { width, height, shift } = SIZES[size];
   const background = layers.case?.[size];
   ctx.textAlign = "left";
@@ -260,39 +329,47 @@ export function renderRack(ctx, size, chart, layers = {}) {
     ctx.fillRect(132, 136 + shift, 838, 1124);
   }
 
-  const title = titleLayout(ctx, chart.title);
-  ctx.font = titleFont(title.size);
-  title.lines.forEach((line, i) => stencil(ctx, line, TITLE.x, TITLE.baselines[0] + i * Math.min(100, title.size) + shift, title.size));
+  if (chart.title.trim()) {
+    const title = piece(layers, "title", [size, look.wear, chart.title].join("|"), () => sprayTitle(chart.title, look.wear, size, background, shift));
+    ctx.drawImage(title.canvas, title.x, title.y);
+  }
 
-  ctx.font = titleFont(WATERMARK_SIZE);
-  const unit = barUnit(chart.values[ROWS - 1], watermarkWidth(ctx));
+  const stick = (slot, text, x, y, options) => {
+    if (!text.trim()) return;
+    const made = piece(layers, slot, [look.pen, look.tape, text].join("|"), () => label(text, { widest: RIGHT - x, look, layer: layers.label?.[look.tape], ...options }));
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.6)";
+    ctx.shadowBlur = 7;
+    ctx.shadowOffsetX = 2;
+    ctx.shadowOffsetY = 4;
+    ctx.drawImage(made.canvas, x, y + shift);
+    ctx.restore();
+  };
+
+  const box = stickerBox(ctx);
+  const unit = barUnit(chart.values[ROWS - 1], RIGHT - box.left);
 
   for (let row = 0; row < ROWS; row += 1) {
     const [bx, by, bh] = BARS[row];
     const value = clampValue(chart.values[row]);
     const length = barLength(value, unit);
     tape(ctx, layers.bars?.[row], { x: bx, y: by + shift, w: length, h: bh }, TAPES[row], 20 + row);
-    letter(ctx, String(value), bx + length + 24, by + shift + bh / 2 + 24, 47, PAINT, 40 + row);
+    const written = piece(layers, `value-${row}`, [look.pen, value].join("|"), () => number(value, 40 + row, look));
+    ctx.drawImage(written.canvas, Math.round(bx + length + 24) + written.x, by + shift + bh / 2 + 24 + written.y);
 
     const [lx, ly, lh] = LABELS[row];
-    const text = chart.labels[row] ?? "";
-    if (!text.trim()) continue;
-    const label = labelLayout(text, lx, 40);
-    tape(ctx, layers.label, { x: lx, y: ly + shift, w: label.width, h: lh }, "#141416", 40 + row);
-    letter(ctx, text, lx + label.pad, ly + shift + lh / 2 + label.cap / 2, label.cap, PAINT, 11 + row);
+    // Traces of use: one word was gone over again, and one label was touched before it was dry.
+    stick(`label-${row}`, chart.labels[row] ?? "", lx, ly, { cap: 40, h: lh, seed: 11 + row * 7, twice: row === 1, finger: row === 3 });
   }
 
   const cable = layers.cable?.[size];
   if (cable) ctx.drawImage(cable, 0, 0, width, height);
 
-  if (chart.source.trim()) {
-    const [x, y, h] = SOURCE;
-    const label = labelLayout(chart.source, x, 23);
-    tape(ctx, layers.label, { x, y: y + shift, w: label.width, h }, "#141416", 61);
-    letter(ctx, chart.source, x + label.pad, y + shift + h / 2 + label.cap / 2, label.cap, PAINT, 77);
-  }
+  const [sx, sy, sh] = SOURCE;
+  stick("source", chart.source, sx, sy, { cap: 23, h: sh, seed: 77, used: 0.4 });
 
-  watermark(ctx, RIGHT, 1182 + shift);
+  const stuck = piece(layers, "sticker", look.wear, () => sticker(box, look.wear));
+  ctx.drawImage(stuck.canvas, stuck.x, stuck.y + shift);
 }
 
 export async function loadFonts() {
