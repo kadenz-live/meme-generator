@@ -1,5 +1,6 @@
 {
   "name": "meme-generator",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {

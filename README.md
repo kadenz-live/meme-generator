@@ -47,9 +47,12 @@ after the tests have passed. It is started by hand. In the repository settings, 
 The page asks search engines not to index it (`noindex`). Its footer says that GitHub hosts
 it; change that sentence if you host it elsewhere.
 
-## Rights
+## License and rights
 
-The pictures in `site/img` and the name Kadenz belong to Kadenz.
+The code is under the MIT license, see `LICENSE`.
+
+Not covered by it: the pictures in `site/img`, the name Kadenz and the word mark. They belong
+to Kadenz. If you run your own version, use your own pictures and your own name.
 
 The fonts Antonio and Inter are under the SIL Open Font License 1.1; the licence texts are
 next to the font files in `site/fonts`.
