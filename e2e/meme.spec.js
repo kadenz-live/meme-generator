@@ -78,6 +78,29 @@ test("keeps long text inside the case", async ({ page }) => {
   }
 });
 
+test("shows the case through the bridges of the stencil", async ({ page }) => {
+  await open(page);
+  /** Pixels in the middle of the first letter that differ from the bare case. */
+  const column = () =>
+    page.evaluate(() => [...document.querySelector("#picture").getContext("2d").getImageData(160, 170, 70, 110).data]);
+  const title = page.getByLabel("Überschrift");
+  await title.fill("");
+  const bare = await column();
+  await title.fill("O");
+  const painted = await column();
+  const untouched = (x) => Array.from({ length: 110 }, (_, y) => (y * 70 + x) * 4).every((i) => painted[i] === bare[i]);
+  const free = Array.from({ length: 70 }, (_, x) => untouched(x));
+  // Letter, gap, letter: at least one untouched column between two painted ones.
+  expect(free.join("")).toMatch(/false(true)+false/);
+});
+
+test("shows the logo", async ({ page }) => {
+  await open(page);
+  const logo = page.getByRole("link", { name: "Kadenz", exact: true });
+  await expect(logo).toHaveAttribute("href", /^https:\/\/kadenz\.live\//);
+  expect(await logo.locator("img").evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+});
+
 test("clamps typed values", async ({ page }) => {
   await open(page);
   const value = page.getByLabel("Wert 1");
