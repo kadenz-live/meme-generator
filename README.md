@@ -44,7 +44,8 @@ bar would run into the watermark, all bars are shortened by the same factor.
 after the tests have passed. It is started by hand. In the repository settings, set the Pages source to
 "GitHub Actions".
 
-The page asks search engines not to index it (`noindex`).
+The page asks search engines not to index it (`noindex`). Its footer says that GitHub hosts
+it; change that sentence if you host it elsewhere.
 
 ## Rights
 
