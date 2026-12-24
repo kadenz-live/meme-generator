@@ -3,7 +3,6 @@
  * Layers: empty case, sprayed title, tape strips with torn ends, lettering, sticker.
  * All positions are in picture pixels (1080 wide).
  */
-import { HANDS } from "./lettering.js";
 import { seeded, sheet } from "./noise.js";
 import { INKS, PENS, layoutText, writeText } from "./pen.js";
 import { sprayTitle } from "./stencil.js";
@@ -31,7 +30,6 @@ export const CAMPAIGN = {
 export const OPTIONS = {
   wear: ["summers", "shows", "years"],
   pen: ["fine", "thick", "paint"],
-  hand: ["quick", "neat"],
   tape: ["white", "black"],
 };
 export const LOOK = Object.fromEntries(Object.entries(OPTIONS).map(([name, values]) => [name, values[0]]));
@@ -141,7 +139,7 @@ const BARS = [[142, 470, 78], [140, 627, 84], [128, 785, 84], [122, 949, 86], [1
 const UNIT = 6.8;
 const MIN_BAR = 28;
 const RIGHT = 930;
-/** What "100" takes up at most, with every pen and every hand. */
+/** What "100" takes up at most, with every pen. */
 const NUMBER_ROOM = 120;
 /** Clear space between the last bar's value and the sticker. */
 export const WATERMARK_GAP = 60;
@@ -272,7 +270,7 @@ function labelTape(ctx, layer, w, h, color, seed) {
 /** Tape with writing on it, as one piece: { canvas, x, y } from the upper left corner of the strip. */
 function label(text, { cap, widest, h, seed, look, layer, ...marks }) {
   const pen = PENS[look.pen];
-  const layout = layoutText(text, cap, widest, seed, pen, HANDS[look.hand]);
+  const layout = layoutText(text, cap, widest, seed, pen);
   const [canvas, ctx] = sheet(layout.width, h);
   labelTape(ctx, layer, layout.width, h, LABEL_COLORS[look.tape], seed);
   const writing = writeText({
@@ -292,7 +290,7 @@ function label(text, { cap, widest, h, seed, look, layer, ...marks }) {
 
 function number(value, seed, look) {
   const pen = PENS[look.pen];
-  const layout = layoutText(String(value), 47, 400, seed, pen, HANDS[look.hand]);
+  const layout = layoutText(String(value), 47, 400, seed, pen);
   return writeText({ layout, x: 0, y: 0, pen, ink: INKS.white, seed, cloth: 0, used: 0.5 });
 }
 
@@ -356,7 +354,7 @@ export function renderRack(ctx, size, chart, layers = {}, wanted = LOOK) {
 
   const stick = (slot, text, x, y, options) => {
     if (!text.trim()) return;
-    const made = piece(layers, slot, [look.pen, look.hand, look.tape, text].join("|"), () => label(text, { widest: RIGHT - x, look, layer: layers.label?.[look.tape], ...options }));
+    const made = piece(layers, slot, [look.pen, look.tape, text].join("|"), () => label(text, { widest: RIGHT - x, look, layer: layers.label?.[look.tape], ...options }));
     ctx.save();
     ctx.shadowColor = "rgba(0,0,0,0.6)";
     ctx.shadowBlur = 7;
@@ -374,7 +372,7 @@ export function renderRack(ctx, size, chart, layers = {}, wanted = LOOK) {
     const value = clampValue(chart.values[row]);
     const length = barLength(value, unit);
     tape(ctx, layers.bars?.[row], { x: bx, y: by + shift, w: length, h: bh }, TAPES[row], 20 + row);
-    const written = piece(layers, `value-${row}`, [look.pen, look.hand, value].join("|"), () => number(value, 40 + row, look));
+    const written = piece(layers, `value-${row}`, [look.pen, value].join("|"), () => number(value, 40 + row, look));
     ctx.drawImage(written.canvas, Math.round(bx + length + 24) + written.x, by + shift + bh / 2 + 24 + written.y);
 
     const [lx, ly, lh] = LABELS[row];

@@ -17,8 +17,8 @@ const parse = (form) =>
       }),
   );
 
-/** In a hurry: bars start in front of the stem and shoot past it, bowls miss it. */
-const QUICK = {
+/** Written in a hurry: bars start in front of the stem and shoot past it, bowls miss it. */
+const LETTERS = {
   A: [
     ".38,1 .22,.52 0,-.04 | .35,.98 .5,.52 .66,0 | .02,.28 .32,.33 .64,.36",
     "0,-.01 .2,.52 .38,1.02! .52,.54 .7,.02 | .08,.36 .34,.35 .62,.32",
@@ -208,87 +208,20 @@ const QUICK = {
   "€": [".62,.88 .44,1 .22,.84 .12,.5 .2,.13 .42,0 .64,.1 | -.03,.58 .46,.62 | -.05,.38 .4,.42"],
 };
 
-/** Taking the time: strokes start at the stem and end where they should, nearly. */
-const NEAT = {
-  A: [
-    ".31,1 .16,.5 0,0 | .31,1 .46,.5 .62,-.01 | .1,.33 .53,.34",
-    "0,0 .15,.5 .32,1.01! .47,.5 .63,.01 | .09,.31 .54,.33",
-    ".33,.99 .01,.01 | .31,1.01 .61,0 | .12,.36 .52,.35",
-  ],
-  B: [
-    ".02,1 0,0 | 0,.99 .3,.99 .45,.78 .3,.54 .02,.52 | .02,.52 .38,.51 .53,.26 .36,.02 -.01,0",
-    ".01,1 .01,0 | .01,.98 .28,.98 .44,.76 .28,.54 .03,.52! .4,.48 .52,.24 .32,.01 0,.01",
-  ],
-  C: [".56,.84 .4,.99 .16,.9 0,.5 .13,.1 .37,0 .57,.14", ".57,.87 .37,1 .12,.85 .01,.46 .16,.07 .38,.01 .56,.17"],
-  D: [
-    ".02,1 0,0 | 0,.99 .32,.93 .56,.6 .52,.28 .28,.03 -.01,.01",
-    ".01,.99 .01,0 | -.02,1 .28,.96 .55,.68 .54,.32 .32,.04 .01,.0",
-    ".02,1.01 .01,0 | .01,.98 .34,.95 .57,.56 .48,.2 .24,.01 0,.02",
-  ],
-  E: [
-    ".02,1 0,0 | .01,.99 .5,1 | .01,.51 .42,.53 | 0,.01 .52,.01",
-    ".02,.99 .01,.01! .51,.02 | 0,.98 .49,1.01 | .02,.52 .4,.52",
-    ".5,.99 .02,.99! .01,.01! .51,0 | .02,.5 .43,.52",
-  ],
-  F: [".02,1 0,0 | 0,.99 .5,1 | .01,.51 .41,.53", ".51,1 .02,.98! .01,-.01 | .02,.5 .4,.51"],
-  G: [
-    ".56,.85 .4,.99 .15,.89 0,.49 .14,.08 .38,0 .58,.14 .59,.42! .35,.42",
-    ".57,.87 .37,1 .11,.84 .01,.45 .16,.06 .4,.01 .58,.18 .6,.44! .37,.43",
-  ],
-  H: [".02,1 0,0 | .57,1 .56,0 | .01,.5 .56,.52", ".01,1 .01,-.01 | .58,1.01 .57,0 | .02,.52 .57,.51"],
-  I: [".01,1 0,0", "0,1 .01,-.01", ".02,.99 .01,.01"],
-  K: [".02,1 0,0 | .53,1 .04,.45 | .16,.57 .56,0", ".01,1 .01,0 | .52,.99 .05,.46! .55,.01"],
-  L: [".02,1 .01,.01! .48,.02", ".01,1 0,.02! .47,.01", ".02,.99 .01,0! .5,.03"],
-  M: [".02,0 .06,1! .36,.34! .67,1! .71,0", ".03,.99 0,0 | .04,.99 .37,.32! .68,1.01! .7,0"],
-  N: [
-    ".01,0 .02,1! .56,.01! .57,1",
-    ".02,1 .01,0 | .02,.99 .56,.01 | .57,1.01 .56,0",
-    "0,.01 .03,.99! .55,0! .58,1.01",
-  ],
-  O: [
-    ".36,1 .13,.9 0,.5 .12,.1 .34,0 .56,.12 .66,.5 .54,.9 .32,1",
-    ".32,1 .09,.84 .01,.45 .16,.06 .38,.01 .6,.18 .65,.56 .5,.93 .3,.99",
-    ".38,.98 .15,.93 .01,.54 .1,.12 .32,0 .55,.1 .65,.47 .55,.88 .34,1.01",
-  ],
-  P: [".02,1 0,0 | 0,.99 .34,.98 .5,.75 .34,.49 .02,.47", ".01,1 .01,-.01 | -.01,.98 .31,.99 .49,.73 .32,.48 .01,.48"],
-  R: [
-    ".02,1 0,0 | 0,.99 .32,.98 .47,.76 .32,.53 .03,.5 | .22,.51 .55,0",
-    ".01,.99 .01,-.01 | 0,.98 .3,.99 .48,.74 .3,.52 .04,.51! .54,.01",
-    ".02,1.01 0,.01 | -.01,.99 .34,.97 .48,.77 .33,.54 .02,.49 | .2,.5 .56,-.01",
-  ],
-  S: [
-    ".5,.88 .33,1 .11,.92 .06,.73 .24,.55 .45,.38 .46,.14 .26,0 .01,.1",
-    ".49,.9 .3,.99 .09,.88 .08,.68 .28,.53 .47,.34 .44,.1 .22,0 .02,.12",
-    ".51,.86 .35,.99 .13,.95 .05,.76 .21,.57 .43,.41 .48,.18 .3,.01 .01,.09",
-  ],
-  T: ["0,.99 .6,1 | .3,.99 .29,0", ".01,1 .61,.99 | .31,1 .31,-.01", "-.01,.98 .59,1.01 | .29,.99 .3,.01"],
-  U: [".02,1 0,.42 .1,.07 .28,0 .47,.08 .56,.42 .57,1", ".01,1 .01,.36 .12,.04 .31,0 .49,.12 .56,.46 .56,1.01"],
-  V: ["0,1 .3,0! .6,1", ".01,.99 .29,0! .59,1.01"],
-  W: ["0,1 .21,0! .42,.76! .64,0! .84,1", ".01,.99 .2,.01! .43,.72! .63,0! .85,1.01"],
-  X: [".02,1 .55,0 | .55,1 0,0"],
-  Y: ["0,1 .28,.48! .56,1 | .28,.49 .27,0"],
-  Z: [".02,.98 .53,.99! 0,.01! .54,.01"],
-  "4": [".4,0 .4,1! 0,.3! .55,.31", ".2,1 0,.34! .55,.34 | .42,.62 .41,0"],
-  "/": ["0,-.06 .36,1.06"],
-};
-
 /**
- * Two people with a pen. `lean`: to the right, per cap height. `wide`: width of the
- * letters. `first`, `rest`: height of the first letter of a word and of the others.
- * `gap`: room between letters. `turn`: how round a sharp turn gets. `stray`: how far
- * a stroke misses its place. `swing`: how much height, line and slant change.
- * `flick`: how much thinner the line gets where the pen leaves the tape in motion.
+ * How the hand moves. `lean`: to the right, per cap height. `wide`: width of the letters.
+ * `first`, `rest`: height of the first letter of a word and of the others. `gap`: room
+ * between letters. `turn`: how round a sharp turn gets. `stray`: how far a stroke misses
+ * its place. `swing`: how much height, line and slant change. `flick`: how much thinner
+ * the line gets where the pen leaves the tape in motion.
  */
-export const HANDS = {
-  quick: { forms: QUICK, lean: 0.13, wide: 1.16, first: 1.13, rest: 0.85, gap: 0.015, space: 0.62, turn: 0.022, stray: 0.031, swing: 1.5, flick: 0.2 },
-  neat: { forms: { ...QUICK, ...NEAT }, lean: 0.03, wide: 1.03, first: 1.03, rest: 0.98, gap: 0.12, space: 0.5, turn: 0.018, stray: 0.024, swing: 1.15, flick: 0.13 },
-};
+export const HAND = { lean: 0.13, wide: 1.16, first: 1.13, rest: 0.85, gap: 0.015, space: 0.62, turn: 0.022, stray: 0.031, swing: 1.5, flick: 0.2 };
 
 const UMLAUTS = { Ä: "A", Ö: "O", Ü: "U" };
 const ALIASES = { '"': "“", "”": "“", "‘": "'", "’": "'", "–": "-", "—": "-", Ł: "L", Ø: "O", Đ: "D" };
 
 /** An accented letter without its own drawing is written without the accent, not left out. */
-const drawable = (c) => ALIASES[c] ?? (QUICK[c] || UMLAUTS[c] ? c : c.normalize("NFD")[0]);
+const drawable = (c) => ALIASES[c] ?? (LETTERS[c] || UMLAUTS[c] ? c : c.normalize("NFD")[0]);
 
 /**
  * The signs to write, all in capitals. `big`: typed as a capital at the start of a word;
@@ -309,7 +242,7 @@ const strokes = (form) => {
   return parsed.get(form);
 };
 
-/** All ways a hand writes a sign, each a list of strokes. Undefined for a space or an unknown sign. */
-export const forms = (c, hand) => hand.forms[UMLAUTS[c] ?? c]?.map(strokes);
+/** All ways to write a sign, each a list of strokes. Undefined for a space or an unknown sign. */
+export const forms = (c) => LETTERS[UMLAUTS[c] ?? c]?.map(strokes);
 
 export const hasDots = (c) => c in UMLAUTS;

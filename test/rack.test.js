@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { TEXTS, pickLanguage, translate } from "../site/js/i18n.js";
-import { HANDS, forms, signs } from "../site/js/lettering.js";
+import { forms, signs } from "../site/js/lettering.js";
 import { noiseTile } from "../site/js/noise.js";
 import { INKS, PENS, layoutText, writeText } from "../site/js/pen.js";
 import { CAMPAIGN, LOOK, OPTIONS, SIZES, WATERMARK, WATERMARK_GAP, barLength, barUnit, choose, clampValue, cutTape, renderRack, stickerBox } from "../site/js/rack.js";
@@ -56,7 +56,7 @@ const sizes = Object.keys(SIZES);
 test("keeps the dots on every umlaut, also when typed as combining marks", () => {
   const strokes = (text) => {
     sheets.length = 0;
-    const layout = layoutText(text, 40, 400, 1, PENS.fine, HANDS.neat);
+    const layout = layoutText(text, 40, 400, 1, PENS.fine);
     writeText({ layout, x: 0, y: 0, pen: PENS.fine, ink: INKS.black, seed: 1 });
     const { points } = sheets[0];
     return { count: points.length, top: Math.min(...points.map(([, y]) => y)) };
@@ -90,27 +90,23 @@ test("writes accented letters without their own drawing without the accent", () 
 
 test("has a drawing for every character of the start text and the umlauts", () => {
   const all = [...CAMPAIGN.labels, CAMPAIGN.source, "ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜß0123456789!?-+&/%()=@#*€.,:;'\"„“–"].join("");
-  for (const [name, hand] of Object.entries(HANDS)) {
-    for (const { c } of signs(all.replace(/ /g, ""))) {
-      const ways = forms(c, hand);
-      assert.ok(ways, `${name} ${c}`);
-      assert.ok(ways.flat(2).every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y)), `${name} ${c}`);
-    }
+  for (const { c } of signs(all.replace(/ /g, ""))) {
+    const ways = forms(c);
+    assert.ok(ways, c);
+    assert.ok(ways.flat(2).every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y)), c);
   }
 });
 
 test("writes neighbours of the same letter differently, but the same text always alike", () => {
-  for (const [name, hand] of Object.entries(HANDS)) {
-    for (const c of "EANRSTILOD01") assert.ok(forms(c, hand).length >= 3, `${name} ${c}`);
-    const write = () => layoutText("EEEE", 40, 784, 1, PENS.fine, hand).items.map(({ strokes }) => strokes);
-    const letters = write();
-    for (let i = 1; i < letters.length; i += 1) assert.notDeepEqual(letters[i], letters[i - 1]);
-    assert.deepEqual(write(), letters);
-  }
+  for (const c of "EANRSTILOD01") assert.ok(forms(c).length >= 3, c);
+  const write = () => layoutText("EEEE", 40, 784, 1, PENS.fine).items.map(({ strokes }) => strokes);
+  const letters = write();
+  for (let i = 1; i < letters.length; i += 1) assert.notDeepEqual(letters[i], letters[i - 1]);
+  assert.deepEqual(write(), letters);
 });
 
 test("leaves the letters that are already there alone while more is typed", () => {
-  const strokes = (text) => layoutText(text, 40, 784, 1, PENS.fine, HANDS.quick).items.map((item) => item.strokes);
+  const strokes = (text) => layoutText(text, 40, 784, 1, PENS.fine).items.map((item) => item.strokes);
   assert.deepEqual(strokes("Kabel").slice(0, 3), strokes("Kab"));
 });
 
@@ -138,13 +134,13 @@ test("shortens all bars alike only when the last one would reach the sticker", (
 for (const size of sizes) {
   // Shared, so that the title is sprayed only once.
   const sprayed = {};
-  for (const [pen, hand] of OPTIONS.pen.flatMap((pen) => OPTIONS.hand.map((hand) => [pen, hand]))) {
+  for (const pen of OPTIONS.pen) {
     const full = { title: long, labels: Array(5).fill(long), values: Array(5).fill(100), source: long };
 
-    test(`keeps the sticker clear of bars and writing in the ${size} picture, ${pen} pen, ${hand} hand`, () => {
+    test(`keeps the sticker clear of bars and writing in the ${size} picture, ${pen} pen`, () => {
       sheets.length = 0;
       const { ctx, images, points } = fakeContext();
-      renderRack(ctx, size, { ...full, title: "" }, {}, { ...LOOK, pen, hand });
+      renderRack(ctx, size, { ...full, title: "" }, {}, { ...LOOK, pen });
       const { shift } = SIZES[size];
       const { left, right, top, bottom } = stickerBox(ctx);
       assert.ok(right <= 965, "inside the frame of the case");
@@ -160,9 +156,9 @@ for (const size of sizes) {
       assert.ok(sheets.some(({ texts }) => texts.includes(WATERMARK)));
     });
 
-    test(`keeps long text inside the case in the ${size} picture, ${pen} pen, ${hand} hand`, () => {
+    test(`keeps long text inside the case in the ${size} picture, ${pen} pen`, () => {
       const { ctx, images } = fakeContext();
-      renderRack(ctx, size, full, sprayed, { ...LOOK, pen, hand });
+      renderRack(ctx, size, full, sprayed, { ...LOOK, pen });
       const { width, height } = SIZES[size];
       const boxes = pieces(images);
       assert.equal(boxes.length, 13, "title, five values, five labels, source, sticker");
@@ -182,9 +178,9 @@ test("finds the parts that would fall out of a stencil", () => {
 });
 
 test("goes back to the first choice when a look names one that is gone", () => {
-  assert.deepEqual(choose({ ...LOOK, hand: "loose", pen: "dry" }, {}), LOOK);
+  assert.deepEqual(choose({ ...LOOK, pen: "dry" }, {}), LOOK);
   const { ctx, images } = fakeContext();
-  renderRack(ctx, "feed", { ...CAMPAIGN, title: "" }, {}, { ...LOOK, hand: "loose" });
+  renderRack(ctx, "feed", { ...CAMPAIGN, title: "" }, {}, { ...LOOK, pen: "dry" });
   assert.equal(images.length, 12);
 });
 
@@ -214,12 +210,11 @@ test("makes only the piece again that has changed", () => {
   assert.equal(changed(draw(CAMPAIGN), draw(CAMPAIGN, { ...LOOK, wear: "years" })), 2);
   assert.equal(changed(draw(CAMPAIGN), draw(CAMPAIGN, { ...LOOK, tape: "black" })), 6);
   assert.equal(changed(draw(CAMPAIGN), draw(CAMPAIGN, { ...LOOK, pen: "thick" })), 11);
-  assert.equal(changed(draw(CAMPAIGN), draw(CAMPAIGN, { ...LOOK, hand: "neat" })), 11);
   assert.equal(changed(draw(CAMPAIGN), draw(CAMPAIGN, LOOK, "story")), 1);
 });
 
-test("starts with two festival summers, a fine pen, a quick hand and white tape", () => {
-  assert.deepEqual(LOOK, { wear: "summers", pen: "fine", hand: "quick", tape: "white" });
+test("starts with two festival summers, a fine pen and white tape", () => {
+  assert.deepEqual(LOOK, { wear: "summers", pen: "fine", tape: "white" });
 });
 
 test("levels the noise, so that a threshold is a share of the area", () => {
@@ -240,8 +235,8 @@ test("fits the torn end of a strip to the height it has where it is cut", () => 
 
 test("shrinks a long label instead of leaving the case", () => {
   for (const pen of Object.values(PENS)) {
-    assert.equal(layoutText("Gaffa", 40, 784, 1, pen, HANDS.quick).size, 40);
-    const fitted = layoutText(long, 40, 784, 1, pen, HANDS.quick);
+    assert.equal(layoutText("Gaffa", 40, 784, 1, pen).size, 40);
+    const fitted = layoutText(long, 40, 784, 1, pen);
     assert.ok(fitted.size < 40);
     assert.ok(fitted.width <= 784.01);
     const [first, last] = [fitted.items[0], fitted.items.at(-1)];
