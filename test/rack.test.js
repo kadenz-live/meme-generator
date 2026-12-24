@@ -181,6 +181,13 @@ test("finds the parts that would fall out of a stencil", () => {
   assert.equal(letter(ring.with(3, "........#.")).length, 0);
 });
 
+test("goes back to the first choice when a look names one that is gone", () => {
+  assert.deepEqual(choose({ ...LOOK, hand: "loose", pen: "dry" }, {}), LOOK);
+  const { ctx, images } = fakeContext();
+  renderRack(ctx, "feed", { ...CAMPAIGN, title: "" }, {}, { ...LOOK, hand: "loose" });
+  assert.equal(images.length, 12);
+});
+
 test("draws a picture without any layer, with every choice", () => {
   for (const wear of OPTIONS.wear) {
     for (const pen of OPTIONS.pen) {

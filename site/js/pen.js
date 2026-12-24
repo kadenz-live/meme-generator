@@ -98,7 +98,7 @@ const GRAIN = 0.025;
 
 /** The way of the pen for one stroke: turns rounded by the speed of the hand, and a slow drift. */
 function movement(stroke, hand, next) {
-  let line = even(curve(stroke, next, 0.018 + hand.loose), GRAIN);
+  let line = even(curve(stroke, next, 0.018 + hand.stray), GRAIN);
   for (let n = Math.round(2 * (hand.turn / GRAIN) ** 2); n > 0; n -= 1) {
     line = line.map(([x, y], i) => {
       const [a, b] = [line[i - 1], line[i + 1]];
@@ -106,13 +106,13 @@ function movement(stroke, hand, next) {
     });
   }
   const [px, py, qx, qy] = [next() * 6, next() * 6, 4 + next() * 4, 4 + next() * 4];
-  const drift = hand.loose * 0.45;
+  const drift = hand.stray * 0.45;
   return line.map(([x, y], i) => [x + Math.sin(i * GRAIN * qx + px) * drift, y + Math.sin(i * GRAIN * qy + py) * drift]);
 }
 
 /** Moves, turns and stretches a stroke as a whole: it misses its place, but it stays a clean stroke. */
 function misplace(line, hand, next) {
-  const off = (amount) => (next() - 0.5) * 2 * amount * hand.loose;
+  const off = (amount) => (next() - 0.5) * 2 * amount * hand.stray;
   const [ox, oy, turn, size] = [off(1), off(1), off(1.6), 1 + off(1.8)];
   const [mx, my] = line[Math.floor(line.length / 2)];
   return line.map(([x, y]) => [mx + (x - mx) * size - (y - my) * turn + ox, my + (y - my) * size + (x - mx) * turn + oy]);

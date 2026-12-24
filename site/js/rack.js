@@ -31,17 +31,20 @@ export const CAMPAIGN = {
 export const OPTIONS = {
   wear: ["summers", "shows", "years"],
   pen: ["fine", "thick", "paint"],
-  hand: ["quick", "neat", "loose"],
+  hand: ["quick", "neat"],
   tape: ["white", "black"],
 };
 export const LOOK = Object.fromEntries(Object.entries(OPTIONS).map(([name, values]) => [name, values[0]]));
+
+/** Only choices that exist; anything else, such as one from an older version, becomes the first one. */
+const known = (look) => Object.fromEntries(Object.entries(OPTIONS).map(([name, values]) => [name, values.includes(look[name]) ? look[name] : values[0]]));
 
 /**
  * The look after one more choice. White paint is made for black tape: the one brings
  * the other along, so that nothing unreadable can be put together.
  */
 export function choose(look, change) {
-  const next = { ...look, ...change };
+  const next = known({ ...look, ...change });
   if (next.pen === "paint" && next.tape === "white") {
     if (change.pen) next.tape = "black";
     else next.pen = "fine";
@@ -139,7 +142,7 @@ const UNIT = 6.8;
 const MIN_BAR = 28;
 const RIGHT = 930;
 /** What "100" takes up at most, with every pen and every hand. */
-const NUMBER_ROOM = 126;
+const NUMBER_ROOM = 120;
 /** Clear space between the last bar's value and the sticker. */
 export const WATERMARK_GAP = 60;
 const LABEL_COLORS = { white: "#cfccc0", black: "#141416" };
@@ -330,7 +333,8 @@ function sticker(box, wear) {
   return { canvas, x, y };
 }
 
-export function renderRack(ctx, size, chart, layers = {}, look = LOOK) {
+export function renderRack(ctx, size, chart, layers = {}, wanted = LOOK) {
+  const look = known(wanted);
   const { width, height, shift } = SIZES[size];
   const background = layers.case?.[size];
   ctx.textAlign = "left";

@@ -46,12 +46,12 @@ has a little body: its edges catch the light from the upper left and throw a thi
 three degrees are set in `WEAR`, here and in `sticker.js`.
 
 **Pen and hand.** The capitals are drawn as pen movements, with up to four forms per letter
-(`lettering.js`); the same form never comes twice in a row. A hand (`HANDS`: quick, neat,
-loose) sets slant, width, spacing and how far a stroke misses its place. A pen (`PENS` in
-`pen.js`: fine, fat, white paint marker) sets the line, which stays even and has round ends.
-The room between two letters follows their outlines, a letter typed as a capital at the start
-of a word gets taller, and the last letters get tight when the tape runs out. White paint
-needs black tape, so choosing the one brings the other along (`choose` in `rack.js`).
+(`lettering.js`); the same form never comes twice in a row. A hand (`HANDS`: quick, neat) sets
+slant, width, spacing and how far a stroke misses its place. A pen (`PENS` in `pen.js`: fine,
+fat, white paint marker) sets the line, which stays even and has round ends. The room between
+two letters follows their outlines, a letter typed as a capital at the start of a word gets
+taller, and the last letters get tight when the tape runs out. White paint needs black tape,
+so choosing the one brings the other along (`choose` in `rack.js`).
 
 All chance comes from seeded numbers (`noise.js`), so the same text always gives the same
 picture. The picture is redrawn at most once per frame, and only the pieces that changed are

@@ -133,7 +133,7 @@ test("changes the picture with every choice and goes back on reset", async ({ pa
   const groups = {
     Abnutzung: ["Ein paar Shows", "Zwei Festivalsommer", "Zehn Jahre Tour"],
     Stift: ["Fein", "Dick", "Lackstift weiß"],
-    Handschrift: ["Schnell", "Ordentlich", "Locker"],
+    Handschrift: ["Schnell", "Ordentlich"],
     Gaffa: ["Weiß", "Schwarz"],
   };
   for (const [group, preset] of [["Abnutzung", "Zwei Festivalsommer"], ["Stift", "Fein"], ["Handschrift", "Schnell"], ["Gaffa", "Weiß"]]) {
@@ -156,13 +156,13 @@ test("changes the picture with every choice and goes back on reset", async ({ pa
 
 test("keeps the choice when language or format changes", async ({ page }) => {
   await open(page);
-  for (const name of ["Zehn Jahre Tour", "Dick", "Locker", "Schwarz"]) await page.getByRole("button", { name, exact: true }).click();
+  for (const name of ["Zehn Jahre Tour", "Dick", "Ordentlich", "Schwarz"]) await page.getByRole("button", { name, exact: true }).click();
   const before = await look(page);
   await page.getByRole("button", { name: "English" }).click();
   await page.getByRole("button", { name: "Story 9:16" }).click();
   await expect(pressed(page, "Wear")).toHaveText(["Ten years on tour"]);
   await expect(pressed(page, "Pen")).toHaveText(["Fat"]);
-  await expect(pressed(page, "Handwriting")).toHaveText(["Loose"]);
+  await expect(pressed(page, "Handwriting")).toHaveText(["Neat"]);
   await expect(pressed(page, "Gaffer tape")).toHaveText(["Black"]);
   await page.getByRole("button", { name: "Feed 4:5" }).click();
   expect(await look(page)).toBe(before);
