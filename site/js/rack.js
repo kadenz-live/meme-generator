@@ -3,7 +3,6 @@
  * Layers: empty case, sprayed title, tape strips with torn ends, lettering, sticker.
  * All positions are in picture pixels (1080 wide).
  */
-import { letteringWidth } from "./lettering.js";
 import { seeded, sheet } from "./noise.js";
 import { INKS, PENS, layoutText, writeText } from "./pen.js";
 import { sprayTitle } from "./stencil.js";
@@ -30,10 +29,26 @@ export const CAMPAIGN = {
 /** The choices of the visitor, the first of each being the one that is set at the start. */
 export const OPTIONS = {
   wear: ["summers", "shows", "years"],
-  pen: ["chisel", "round", "dry"],
+  pen: ["fine", "thick", "paint"],
   tape: ["white", "black"],
 };
 export const LOOK = Object.fromEntries(Object.entries(OPTIONS).map(([name, values]) => [name, values[0]]));
+
+/** Only choices that exist; anything else, such as one from an older version, becomes the first one. */
+const known = (look) => Object.fromEntries(Object.entries(OPTIONS).map(([name, values]) => [name, values.includes(look[name]) ? look[name] : values[0]]));
+
+/**
+ * The look after one more choice. White paint is made for black tape: the one brings
+ * the other along, so that nothing unreadable can be put together.
+ */
+export function choose(look, change) {
+  const next = known({ ...look, ...change });
+  if (next.pen === "paint" && next.tape === "white") {
+    if (change.pen) next.tape = "black";
+    else next.pen = "fine";
+  }
+  return next;
+}
 
 const picture = (name) =>
   new Promise((resolve) => {
@@ -120,9 +135,12 @@ const TAPES = ["#e8c25c", "#2b8a9a", "#d8d2c0", "#7758ae", "#6f9a3d"];
 /** Label strip [left, top, height] and bar [left, top, height] per row. */
 const LABELS = [[148, 407, 64], [146, 563, 64], [136, 719, 66], [112, 878, 66], [104, 1036, 70]];
 const BARS = [[142, 470, 78], [140, 627, 84], [128, 785, 84], [122, 949, 86], [112, 1112, 82]];
-const UNIT = 7.1;
+/** Length of a bar per point: leaves room for the widest "100" in front of the frame. */
+const UNIT = 6.8;
 const MIN_BAR = 28;
 const RIGHT = 930;
+/** What "100" takes up at most, with every pen. */
+const NUMBER_ROOM = 120;
 /** Clear space between the last bar's value and the sticker. */
 export const WATERMARK_GAP = 60;
 const LABEL_COLORS = { white: "#cfccc0", black: "#141416" };
@@ -140,8 +158,7 @@ export const barLength = (value, unit = UNIT) => Math.max(MIN_BAR, clampValue(va
  * bars get shorter by the same factor, so they still compare correctly.
  */
 export function barUnit(last, stickerWidth) {
-  const number = letteringWidth("100") * 47;
-  const room = RIGHT - stickerWidth - WATERMARK_GAP - number - 24 - BARS[ROWS - 1][0];
+  const room = RIGHT - stickerWidth - WATERMARK_GAP - NUMBER_ROOM - 24 - BARS[ROWS - 1][0];
   return Math.min(UNIT, room / Math.max(clampValue(last), 1));
 }
 
@@ -314,7 +331,8 @@ function sticker(box, wear) {
   return { canvas, x, y };
 }
 
-export function renderRack(ctx, size, chart, layers = {}, look = LOOK) {
+export function renderRack(ctx, size, chart, layers = {}, wanted = LOOK) {
+  const look = known(wanted);
   const { width, height, shift } = SIZES[size];
   const background = layers.case?.[size];
   ctx.textAlign = "left";
@@ -358,8 +376,7 @@ export function renderRack(ctx, size, chart, layers = {}, look = LOOK) {
     ctx.drawImage(written.canvas, Math.round(bx + length + 24) + written.x, by + shift + bh / 2 + 24 + written.y);
 
     const [lx, ly, lh] = LABELS[row];
-    // Traces of use: one word was gone over again, and one label was touched before it was dry.
-    stick(`label-${row}`, chart.labels[row] ?? "", lx, ly, { cap: 40, h: lh, seed: 11 + row * 7, twice: row === 1, finger: row === 3 });
+    stick(`label-${row}`, chart.labels[row] ?? "", lx, ly, { cap: 40, h: lh, seed: 11 + row * 7 });
   }
 
   const cable = layers.cable?.[size];
