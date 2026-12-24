@@ -1,125 +1,237 @@
 /**
- * The writing: a pen with a real tip is moved along the strokes of lettering.js.
- * Width follows speed, ink collects where the hand stops, strokes overlap,
- * and the cloth of the tape decides where the edge ends up.
+ * The writing. A hand (lettering.js) decides how a letter is moved, a pen what line
+ * that leaves behind. Felt pens draw an even line with round ends; what makes it look
+ * written is the movement: no letter comes out twice, strokes miss each other a little,
+ * and the room between letters follows their shape.
  */
-import { SPACE, TRACK, characters, glyph } from "./lettering.js";
+import { forms, hasDots, signs } from "./lettering.js";
 import { blur, noise, seeded, sheet, step } from "./noise.js";
 
 export const INKS = {
-  /** Paint marker on black tape and on the case. */
-  white: { rgb: [233, 230, 219], stroke: 0.88, pool: 0.5, full: 0.8, bleed: 0.03 },
-  /** Black felt pen on white tape: a little see-through, with a violet edge where it is thin. */
-  black: { rgb: [21, 20, 24], stroke: 0.82, pool: 0.34, full: 0.72, bleed: 0.2 },
+  /** Opaque paint on black tape and on the case. */
+  white: { rgb: [238, 235, 226], stroke: 0.985, thin: 0 },
+  /** Permanent ink on light tape: nearly solid, a touch lighter where the pen was fast. */
+  black: { rgb: [17, 16, 19], stroke: 0.98, thin: 26 },
 };
 
-const round = (n) => Array.from({ length: n }, (_, i) => [Math.cos((i / n) * 2 * Math.PI), Math.sin((i / n) * 2 * Math.PI)]);
-const wedge = (long, short, angle) => {
-  const [c, s] = [Math.cos(angle), Math.sin(angle)];
-  return [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => [a * long * c - b * short * s, a * long * s + b * short * c]);
-};
+const round = Array.from({ length: 16 }, (_, i) => [Math.cos((i / 8) * Math.PI), Math.sin((i / 8) * Math.PI)]);
+/** A thick felt that has been pressed flat by a lot of tape: a square with very round corners, held at an angle. */
+const blunt = round.map(([x, y]) => {
+  const k = 0.96 / (x ** 4 + y ** 4) ** 0.25;
+  const [a, b] = [x * k, y * k * 0.9];
+  return [a * 0.9 + b * 0.43, b * 0.9 - a * 0.43];
+});
 
-/** `r`: half the line width in cap heights. `tip`: outline of the tip, half width 1. */
+/**
+ * `r`: half the line width in cap heights. `rest`: how much wider the line gets where the
+ * pen stands still. `streak`: how much ink is missing in fast strokes. `wide`: width of the letters.
+ */
 export const PENS = {
-  round: { tip: round(10), r: 0.096, speed: 0.25, wide: 1, lean: 0.05, unsteady: 1 },
-  chisel: { tip: wedge(1.32, 0.24, -0.72), r: 0.094, speed: 0.1, wide: 1.02, lean: 0.02, unsteady: 0.8 },
-  dry: { tip: round(12), r: 0.108, speed: 0.16, wide: 1, lean: 0.07, unsteady: 1.25, hairs: 6 },
+  fine: { tip: round, r: 0.069, rest: 0.1, streak: 0.07, wide: 1 },
+  thick: { tip: blunt, r: 0.112, rest: 0.05, streak: 0.05, wide: 1.08 },
+  paint: { tip: round, r: 0.083, rest: 0.14, streak: 0.06, wide: 1.03 },
 };
+const FINEST = PENS.fine.r;
+
+/** The same pen on smaller writing: its line does not get thinner as fast as the letters get smaller. */
+const tipSize = (pen, cap) => Math.min(pen.r * Math.max(1, 40 / cap) ** 0.35, Math.max(pen.r, 0.118));
+
+/* ---------- Movement ---------- */
+
+/** A curve through all points (centripetal, so it never loops between close points); sharp points cut it in two. */
+function curve(points, next, bow) {
+  const out = [];
+  let from = 0;
+  for (let to = 1; to < points.length; to += 1) {
+    if (!points[to].sharp && to < points.length - 1) continue;
+    const p = points.slice(from, to + 1);
+    from = to;
+    if (p.length === 2) {
+      // Nobody draws a straight line.
+      const [a, b] = p;
+      const side = (next() - 0.5) * 2 * bow;
+      p.splice(1, 0, { x: (a.x + b.x) / 2 - (b.y - a.y) * side, y: (a.y + b.y) / 2 + (b.x - a.x) * side });
+    }
+    const knot = p.slice(1).map((q, i) => Math.sqrt(Math.hypot(q.x - p[i].x, q.y - p[i].y)) || 1e-3);
+    const slope = p.map((q, i) => {
+      const [a, b] = [p[Math.max(0, i - 1)], p[Math.min(p.length - 1, i + 1)]];
+      const [ta, tb] = [knot[i - 1] ?? 0, knot[i] ?? 0];
+      if (!ta || !tb) return [(b.x - a.x) / (ta + tb), (b.y - a.y) / (ta + tb)];
+      const mix = (u, v, w) => (((v - u) / ta) * tb + ((w - v) / tb) * ta) / (ta + tb);
+      return [mix(a.x, q.x, b.x), mix(a.y, q.y, b.y)];
+    });
+    for (let i = 0; i < p.length - 1; i += 1) {
+      const [a, b, k] = [p[i], p[i + 1], knot[i]];
+      for (let n = 0; n < 12; n += 1) {
+        const t = n / 12;
+        const [t2, t3] = [t * t, t * t * t];
+        const [h0, h1, h2, h3] = [2 * t3 - 3 * t2 + 1, (t3 - 2 * t2 + t) * k, 3 * t2 - 2 * t3, (t3 - t2) * k];
+        out.push([h0 * a.x + h1 * slope[i][0] + h2 * b.x + h3 * slope[i + 1][0], h0 * a.y + h1 * slope[i][1] + h2 * b.y + h3 * slope[i + 1][1]]);
+      }
+    }
+  }
+  const last = points[points.length - 1];
+  out.push([last.x, last.y]);
+  return out;
+}
+
+/** Points at even distances along a line, both ends included. */
+function even(line, gap) {
+  const long = line.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot(x - line[i][0], y - line[i][1]), 0);
+  const n = Math.max(1, Math.round(long / gap));
+  const out = [line[0]];
+  let done = 0;
+  for (let i = 1; i < line.length; i += 1) {
+    const [[ax, ay], [bx, by]] = [line[i - 1], line[i]];
+    const d = Math.hypot(bx - ax, by - ay);
+    while (out.length < n && (out.length * long) / n <= done + d) {
+      const t = ((out.length * long) / n - done) / d;
+      out.push([ax + (bx - ax) * t, ay + (by - ay) * t]);
+    }
+    done += d;
+  }
+  out.push(line[line.length - 1]);
+  return out;
+}
+
+const GRAIN = 0.025;
+
+/** The way of the pen for one stroke: turns rounded by the speed of the hand, and a slow drift. */
+function movement(stroke, hand, next) {
+  let line = even(curve(stroke, next, 0.018 + hand.loose), GRAIN);
+  for (let n = Math.round(2 * (hand.turn / GRAIN) ** 2); n > 0; n -= 1) {
+    line = line.map(([x, y], i) => {
+      const [a, b] = [line[i - 1], line[i + 1]];
+      return a && b ? [(a[0] + 2 * x + b[0]) / 4, (a[1] + 2 * y + b[1]) / 4] : [x, y];
+    });
+  }
+  const [px, py, qx, qy] = [next() * 6, next() * 6, 4 + next() * 4, 4 + next() * 4];
+  const drift = hand.loose * 0.45;
+  return line.map(([x, y], i) => [x + Math.sin(i * GRAIN * qx + px) * drift, y + Math.sin(i * GRAIN * qy + py) * drift]);
+}
+
+/** Moves, turns and stretches a stroke as a whole: it misses its place, but it stays a clean stroke. */
+function misplace(line, hand, next) {
+  const off = (amount) => (next() - 0.5) * 2 * amount * hand.loose;
+  const [ox, oy, turn, size] = [off(1), off(1), off(1.6), 1 + off(1.8)];
+  const [mx, my] = line[Math.floor(line.length / 2)];
+  return line.map(([x, y]) => [mx + (x - mx) * size - (y - my) * turn + ox, my + (y - my) * size + (x - mx) * turn + oy]);
+}
 
 /* ---------- Layout ---------- */
+
+const BANDS = 14;
+/** Left and right outline of a letter, in bands from below the baseline to above the dots. */
+function outline(strokes) {
+  const [left, right] = [Array(BANDS).fill(Infinity), Array(BANDS).fill(-Infinity)];
+  for (const [x, y] of strokes.flat()) {
+    const at = Math.floor((y + 0.2) * 10);
+    // A pen line also takes up room above and below itself.
+    for (const band of [at - 1, at, at + 1]) {
+      if (band < 0 || band >= BANDS) continue;
+      left[band] = Math.min(left[band], x);
+      right[band] = Math.max(right[band], x);
+    }
+  }
+  return { left, right, from: Math.min(...left), to: Math.max(...right) };
+}
+
+const isFigure = (c) => c >= "0" && c <= "9";
+const isLetter = (c) => c.toLowerCase() !== c;
+const isWord = (c) => isFigure(c) || isLetter(c);
+
+/** Writes all letters in units of the cap height, each from its own origin. */
+function compose(text, hand, pen, r, seed) {
+  const next = seeded(seed);
+  const wobble = (amount) => (next() - 0.5) * 2 * amount * hand.swing;
+  const [wave, phase] = [0.012 + next() * 0.014, next() * 6];
+  // A thicker line stays inside the same height.
+  const inner = 1 - 2 * (r - FINEST);
+  const latest = {};
+  return signs(text).map(({ c, big }, i) => {
+    const ways = forms(c, hand);
+    if (!ways) return { c };
+    // Never the form that this letter had the last time.
+    let pick = Math.floor(next() * (latest[c] === undefined ? ways.length : Math.max(1, ways.length - 1)));
+    if (pick >= latest[c] && ways.length > 1) pick += 1;
+    latest[c] = pick;
+    const tall = inner * (isFigure(c) ? (hand.first + hand.rest) / 2 : !big ? hand.rest : hasDots(c) ? 1 : hand.first) * (1 + wobble(0.05));
+    const wide = hand.wide * pen.wide * (1 + wobble(0.06)) * (isLetter(c) ? 1 - (1 - tall / inner) * 0.4 : 1);
+    const lean = hand.lean + wobble(0.035);
+    const lift = r - FINEST + wobble(0.018) + Math.sin(i * 0.7 + phase) * wave * hand.swing;
+    const put = (line, squash = 1) => line.map(([x, y]) => [x * wide + lean * y * tall, y * tall * squash + lift]);
+    const strokes = ways[pick].map((stroke) => put(misplace(movement(stroke, hand, next), hand, next), hasDots(c) ? 0.83 - (r - FINEST) * 1.4 : 1));
+    if (hasDots(c)) {
+      const middle = (outline(strokes).from + outline(strokes).to) / 2 / wide - lean * 0.2 + (c === "Ä" ? 0.02 : 0);
+      for (const side of [-0.15, 0.15]) {
+        const [x, y] = [middle + side + wobble(0.02), 1.12 + (r - FINEST) * 0.8 + wobble(0.02)];
+        strokes.push(put([[x + 0.01, y + 0.03], [x, y], [x - 0.006, y - 0.02]]));
+      }
+    }
+    return { c, strokes, outline: outline(strokes) };
+  });
+}
+
+/** Sets the way from each letter to the next for a pen of the half width `r`; returns the length of the line. */
+function space(items, hand, r, seed) {
+  const next = seeded(seed);
+  let before;
+  let spaced = false;
+  let start = 0;
+  for (const item of items) {
+    item.step = 0;
+    const change = (next() - 0.5) * 0.07 * hand.swing;
+    if (!item.strokes) {
+      if (before) before.step += hand.space + change;
+      spaced = true;
+      continue;
+    }
+    const { left, from } = item.outline;
+    if (before) {
+      const { right, to } = before.outline;
+      const near = Math.max(...right.map((x, band) => x - left[band]));
+      // Letters may reach under and over each other, but not across a space or a comma.
+      const nest = spaced || !isWord(before.c) || !isWord(item.c) ? 0.04 : 0.24;
+      const figures = isFigure(before.c) && isFigure(item.c) ? 0.05 : 0;
+      before.step += Math.max(near, to - from - nest) + Math.max(hand.gap / 2, hand.gap + change) + 2 * r + figures;
+    } else start = -from;
+    before = item;
+    spaced = false;
+  }
+  if (before) before.step += before.outline.to;
+  return { start, natural: items.reduce((sum, item) => sum + item.step, start) };
+}
 
 /**
  * Where every letter goes. The tape was torn off before writing, so with some
  * texts the end gets tight: the last letters are narrower and a bit smaller.
  */
-export function layoutText(text, cap, widest, seed, pen) {
-  const list = characters(text);
-  const next = seeded(seed);
-  const items = list.map((c) => {
-    const form = glyph(c, next());
-    return { c, form, step: (form ? form[0] + TRACK + (next() - 0.5) * 0.06 : SPACE + (next() - 0.5) * 0.08) * pen.wide };
-  });
-  const natural = items.reduce((sum, item) => sum + item.step, 0);
-  const pad = 0.62;
-  const guess = list.length > 7 ? 0.955 + next() * 0.07 : 1;
+export function layoutText(text, cap, widest, seed, pen, hand) {
+  const items = compose(text, hand, pen, tipSize(pen, cap), seed);
+  const pad = 0.55;
+  // Letter i shrinks by squeeze * (0 at the front, 1 at the end).
+  const late = (i) => step(0.4, 1, (i + 1) / items.length);
   let size = cap;
-  let room;
-  let squeeze = 0;
-  for (;;) {
-    room = Math.min(natural * guess, widest / size - 2 * pad);
-    // Letter i shrinks by squeeze * (0 at the front, 1 at the end).
-    const late = (i) => step(0.45, 1, (i + 1) / items.length);
+  let start;
+  // Small writing has thicker lines and needs more room: measured again at the size that came out.
+  for (let pass = 0; pass < 2; pass += 1) {
+    const line = space(items, hand, tipSize(pen, size), seed + 5);
     const spare = items.reduce((sum, item, i) => sum + item.step * late(i), 0);
-    squeeze = natural > room ? (natural - room) / (spare || 1) : 0;
-    if (squeeze <= 0.4 || size < 8) {
-      items.forEach((item, i) => (item.sx = 1 - squeeze * late(i)));
-      break;
+    let squeeze = 0;
+    for (;;) {
+      const room = widest / size - 2 * pad;
+      squeeze = line.natural > room ? (line.natural - room) / (spare || 1) : 0;
+      if (squeeze <= 0.13 || size < 8) break;
+      size *= 0.98;
     }
-    size *= 0.98;
+    items.forEach((item, i) => (item.sx = 1 - squeeze * late(i)));
+    ({ start } = line);
   }
-  const used = items.reduce((sum, item) => sum + item.step * item.sx, 0);
-  return { items, size, pad: pad * size, width: (Math.max(used, 1) + 2 * pad) * size, ink: used * size };
+  const used = items.reduce((sum, item) => sum + item.step * item.sx, start);
+  return { items, hand, size, start: start * size, r: tipSize(pen, size) * size, pad: pad * size, width: (Math.max(used, 0.6) + 2 * pad) * size, ink: used * size };
 }
 
 /* ---------- Pen ---------- */
-
-function curve(points) {
-  const p = [points[0], ...points, points[points.length - 1]];
-  const out = [];
-  for (let i = 1; i < p.length - 2; i += 1) {
-    const [a, b, c, d] = [p[i - 1], p[i], p[i + 1], p[i + 2]];
-    for (let k = 0; k < 8; k += 1) {
-      const t = k / 8;
-      const at = (n) =>
-        0.5 * (2 * b[n] + (c[n] - a[n]) * t + (2 * a[n] - 5 * b[n] + 4 * c[n] - d[n]) * t * t + (3 * b[n] - a[n] - 3 * c[n] + d[n]) * t ** 3);
-      out.push([at(0), at(1)]);
-    }
-  }
-  out.push(points[points.length - 1]);
-  return out;
-}
-
-/** Straight strokes of a hand: slightly bent, corners rounded by the movement. */
-function straight(points, next) {
-  const out = [points[0]];
-  for (let i = 1; i < points.length; i += 1) {
-    const [[ax, ay], [bx, by]] = [points[i - 1], points[i]];
-    const bow = (next() - 0.5) * 0.07;
-    const from = i > 1 ? 0.07 : 0;
-    const to = i < points.length - 1 ? 0.93 : 1;
-    for (const t of [from, 0.3, 0.5, 0.7, to]) {
-      const b = bow * 4 * t * (1 - t);
-      out.push([ax + (bx - ax) * t - (by - ay) * b, ay + (by - ay) * t + (bx - ax) * b]);
-    }
-  }
-  return out;
-}
-
-/** Points at even distances, with a speed from 0 (standing) to 1 (fast). */
-function travel(points, gap, corners, reach) {
-  const out = [];
-  let [px, py] = points[0];
-  let done = 0;
-  let due = 0;
-  for (let i = 1; i < points.length; i += 1) {
-    const [qx, qy] = points[i];
-    const length = Math.hypot(qx - px, qy - py);
-    while (due <= done + length && length > 0) {
-      const t = (due - done) / length;
-      out.push({ x: px + (qx - px) * t, y: py + (qy - py) * t, s: due });
-      due += gap;
-    }
-    done += length;
-    [px, py] = [qx, qy];
-  }
-  out.push({ x: px, y: py, s: done });
-  for (const p of out) {
-    let near = Math.min(p.s, done - p.s);
-    for (const [cx, cy] of corners) near = Math.min(near, Math.hypot(p.x - cx, p.y - cy) * 1.2);
-    p.v = step(0, reach, near);
-  }
-  return out;
-}
 
 /** The area the tip covers between two points: the hull of both positions. */
 function sweep(ctx, tip, p, q, rp, rq) {
@@ -148,207 +260,121 @@ function sweep(ctx, tip, p, q, rp, rq) {
   ctx.closePath();
 }
 
-function stroke(ctx, points, pen, ink, r, next, supply) {
-  const width = (p) => r * (1 + pen.speed * 0.42 - pen.speed * p.v);
-  if (pen.hairs) {
-    // What is left in the felt stains the cloth; on top of it
-    // every fibre writes for itself, and the outer ones give up first.
-    const phase = next() * 50;
-    // Small writing would fall apart: the fibres lie closer together there.
-    const small = r < 3;
-    ctx.globalAlpha = ink.stroke * (small ? 0.62 : 0.3);
-    ctx.beginPath();
-    for (let i = 1; i < points.length; i += 1) sweep(ctx, pen.tip, points[i - 1], points[i], r * 0.92, r * 0.92);
-    ctx.fill();
-    ctx.globalAlpha = ink.stroke;
-    ctx.lineWidth = (2 * r * 1.02) / pen.hairs;
-    ctx.beginPath();
-    for (let h = 0; h < pen.hairs; h += 1) {
-      const o = (h / (pen.hairs - 1)) * 2 - 1;
-      const weak = 0.3 + 0.24 * Math.abs(o) + 0.3 * next();
-      let down = false;
-      for (let i = 0; i < points.length; i += 1) {
-        const [p, q] = [points[Math.max(0, i - 1)], points[Math.min(points.length - 1, i + 1)]];
-        const d = Math.hypot(q.x - p.x, q.y - p.y) || 1;
-        const here = points[i];
-        const off = o * r * (0.94 - 0.1 * here.v);
-        const [x, y] = [here.x - ((q.y - p.y) / d) * off, here.y + ((q.x - p.x) / d) * off];
-        const flow = 0.5 + 0.25 * Math.sin(here.s * 0.19 + phase + h * 2.4) + 0.25 * Math.sin(here.s * 0.083 + h * 5.1 + phase * 1.7);
-        const wet = supply + (1 - here.v) * 0.42 + flow * 0.62;
-        if (wet > weak + (small ? 0.12 : 0.27)) {
-          if (down) ctx.lineTo(x, y);
-          else ctx.moveTo(x, y);
-          down = true;
-        } else down = false;
-      }
-    }
-    ctx.stroke();
-    return;
-  }
+function stroke(ctx, line, pen, ink, r, flick, next) {
+  // Slow at the start, at the end and in turns.
+  const last = line.length - 1;
+  const points = line.map(([x, y], i) => {
+    const [a, b] = [line[Math.max(0, i - 2)], line[Math.min(last, i + 2)]];
+    const [ux, uy, vx, vy] = [x - a[0], y - a[1], b[0] - x, b[1] - y];
+    const straight = (ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1);
+    return { x, y, v: step(0, 9, Math.min(i, last - i)) * step(0.2, 0.95, straight) };
+  });
+  // The hand presses a little harder here and there, and lets go at the end.
+  const [phase, off] = [next() * 6, flick * (0.4 + next() * 0.9)];
+  const width = (p, i) => r * (1 + pen.rest * (0.5 - p.v) + 0.045 * Math.sin(i * 0.17 + phase) - off * step(last * 0.55, last, i));
   ctx.globalAlpha = ink.stroke;
   ctx.beginPath();
-  for (let i = 1; i < points.length; i += 1) sweep(ctx, pen.tip, points[i - 1], points[i], width(points[i - 1]), width(points[i]));
+  for (let i = 1; i <= last; i += 1) sweep(ctx, pen.tip, points[i - 1], points[i], width(points[i - 1], i - 1), width(points[i], i));
   ctx.fill();
-  // Ink runs on for a moment where the pen lands, turns and stops.
-  ctx.globalAlpha = ink.pool;
-  ctx.beginPath();
-  for (let i = 1; i < points.length; i += 1) {
-    const [p, q] = [points[i - 1], points[i]];
-    if (Math.max(p.v, q.v) < 0.42) sweep(ctx, pen.tip, p, q, width(p) * 1.03, width(q) * 1.03);
+  // Where the pen is fast, a little less ink arrives, in lines along the way.
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.lineWidth = r * 0.5;
+  for (const side of [-0.45, 0.1, 0.5]) {
+    const off = (side + (next() - 0.5) * 0.3) * r;
+    ctx.globalAlpha = pen.streak * (0.4 + next() * 0.9);
+    const enough = 0.5 + next() * 0.45;
+    let down = false;
+    ctx.beginPath();
+    for (let i = 1; i < last; i += 1) {
+      const [p, a, b] = [points[i], points[i - 1], points[i + 1]];
+      const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      if (p.v > enough) ctx[down ? "lineTo" : "moveTo"](p.x - ((b.y - a.y) / d) * off, p.y + ((b.x - a.x) / d) * off);
+      down = p.v > enough;
+    }
+    ctx.stroke();
   }
-  ctx.fill();
+  ctx.globalCompositeOperation = "source-over";
 }
 
 /** Writes the letters of a layout; x, y is the start of the baseline. */
-function write(ctx, layout, x, y, pen, ink, seed, only) {
-  const next = seeded(seed);
-  const wobble = (amount) => (next() - 0.5) * 2 * amount * pen.unsteady;
-  const { size: cap } = layout;
-  const [slope, wave, phase] = [wobble(0.004), 0.018 + next() * 0.02, next() * 6];
-  let cursor = x;
-  let supply = 0.5;
-  layout.items.forEach((item, i) => {
-    if (!item.form) {
-      // The hand lifts, fresh ink runs into the tip.
-      supply = Math.min(0.5, supply + 0.3);
-      cursor += item.step * item.sx * cap;
-      return;
-    }
-    const lean = pen.lean + wobble(0.045);
-    const tall = (1 - (1 - item.sx) * 0.34) * (1 + wobble(0.045));
-    const wide = item.sx * pen.wide * (1 + wobble(0.05));
-    const turn = wobble(0.035);
-    const lift = wobble(0.022) + Math.sin(i * 0.62 + phase) * wave + ((cursor - x) / cap) * slope;
-    for (const [kind, raw] of item.form[1]) {
-      const place = ([gx, gy]) => {
-        const [u, v] = [gx * wide + (lean + turn) * gy, gy * tall - turn * gx + lift];
-        return [cursor + u * cap, y - v * cap];
-      };
-      const moved = raw.map(([a, b]) => [a + wobble(0.02), b + wobble(0.02)]);
-      const inner = kind === "l" ? moved.slice(1, -1).map(place) : [];
-      const line = (kind === "s" ? curve(moved) : straight(moved, next)).map(place);
-      const points = travel(line, Math.max(1.6, cap * 0.06), inner, cap * 0.34);
-      const pressure = 1 + wobble(0.06);
-      if (!only || only(i)) stroke(ctx, points, pen, ink, pen.r * cap * pressure, next, supply);
-      supply = Math.max(0.24, supply - 0.022);
+function write(ctx, layout, x, y, pen, ink, seed) {
+  const { hand } = layout;
+  const next = seeded(seed + 9);
+  const { size: cap, r } = layout;
+  const slope = (next() - 0.5) * 0.008;
+  let cursor = x + layout.start;
+  for (const item of layout.items) {
+    const tall = 1 - (1 - item.sx) * 0.4;
+    for (const line of item.strokes ?? []) {
+      const pressure = 1 + (next() - 0.5) * 0.1;
+      const placed = line.map(([u, v]) => [cursor + u * item.sx * cap, y - v * tall * cap - (cursor - x) * slope]);
+      stroke(ctx, placed, pen, ink, r * pressure, line.length > 8 ? hand.flick : 0, next);
     }
     cursor += item.step * item.sx * cap;
-  });
+  }
 }
 
-/* ---------- Ink on cloth ---------- */
+/* ---------- Ink on tape ---------- */
 
 /**
  * Turns the clean strokes into ink on a surface. `cloth`: 1 on tape, 0 on the case.
- * `used`: rubbed off towards the ends and edges of the tape. `finger`: [x, y] of a thumb.
+ * `used`: rubbed off towards the ends and edges of the tape.
  */
-function settle(ctx, w, h, ink, { cloth, used, finger, seed, strip, faint }) {
+function settle(ctx, w, h, ink, { cloth, used, seed, strip }) {
   const image = ctx.getImageData(0, 0, w, h);
   const { data } = image;
-  const a = new Float32Array(w * h);
-  for (let i = 0; i < a.length; i += 1) a[i] = data[i * 4 + 3] / 255;
-  const thumb = finger && smear(a, w, h, finger);
-  const soft = blur(a, w, h, 1, 1);
-  const wet = ink.bleed > 0.1 ? blur(a, w, h, 2, 1) : soft;
   const { fine, mid, low } = noise();
   const [ox, oy] = [(seed * 53) & 255, (seed * 97) & 255];
   const [R, G, B] = ink.rgb;
+  const a = new Float32Array(w * h);
+  for (let i = 0; i < a.length; i += 1) a[i] = data[i * 4 + 3] / 255;
+  const soft = blur(a, w, h, 1, 1);
   for (let y = 0, o = 0; y < h; y += 1) {
     for (let x = 0; x < w; x += 1, o += 1) {
       const p = o * 4;
-      const smudge = thumb ? thumb[o] : 0;
-      if (wet[o] < 0.01 && !smudge) {
+      if (soft[o] < 0.01) {
         data[p + 3] = 0;
         continue;
       }
       const f = fine[(((y + oy) & 255) << 8) | ((x + ox) & 255)];
       const m = mid[(((y + oy * 3) & 511) << 9) | ((x + ox * 5) & 511)];
-      // Threads of the tape, 3 px apart, crossing.
+      // The weave only shows as a hint, in the ink and along its edge.
       const thread = cloth * ((x + y) % 3 === 0 ? 0.5 : (x - y + 3000) % 6 === 0 ? 0.3 : -0.16);
-      const shape = step(0.24, 0.66, soft[o] / (faint ? 0.4 : ink.stroke) + thread * 0.34 + (f - 0.5) * 0.2);
-      const depth = faint
-        ? 0.24 + 0.72 * step(0.34, 0.72, a[o] * 0.7 + soft[o] * 0.3)
-        : ink.full + (a[o] - ink.stroke) * 1.7 + (1 - ink.full) * 0.45;
-      let alpha = shape * Math.min(1, depth) * (1 - cloth * 0.1 * (thread > 0.2 ? f : 0)) * (0.93 + 0.07 * m);
+      const edge = a[o] * (1 - a[o]) * 4;
+      let alpha = (a[o] * 0.7 + soft[o] * 0.3) * (1 - 0.03 * m - 0.05 * Math.max(0, thread)) + edge * (thread * 0.12 + (f - 0.5) * 0.14);
       if (used) {
         const l = low[(((y + oy) & 255) << 8) | ((x + ox) & 255)];
-        const ends = strip ? Math.max(0, 1 - (x - strip.x) / 46, 1 - (strip.x + strip.w - x) / 60) : 0;
-        const edges = strip ? Math.max(0, 1 - (y - strip.y) / 15, 1 - (strip.y + strip.h - y) / 15) : 0;
-        const lost = used * (0.02 + 0.16 * step(0.6, 1, l) + 0.3 * Math.min(1, ends) + 0.26 * Math.min(1, edges));
-        alpha *= 1 - 0.72 * step(1 - lost - 0.16, 1 - lost + 0.12, m * 0.5 + f * 0.5);
+        const ends = strip ? Math.max(0, 1 - (x - strip.x) / 34, 1 - (strip.x + strip.w - x) / 40) : 0;
+        const edges = strip ? Math.max(0, 1 - (y - strip.y) / 10, 1 - (strip.y + strip.h - y) / 10) : 0;
+        const lost = used * (0.05 * step(0.65, 1, l) + 0.1 * Math.min(1, ends) + 0.08 * Math.min(1, edges));
+        alpha *= 1 - 0.6 * step(1 - lost - 0.1, 1 - lost + 0.12, m * 0.5 + f * 0.5);
       }
-      alpha = Math.max(alpha, wet[o] * ink.bleed * (0.6 + thread + f * 0.5));
-      if (smudge) alpha = Math.max(alpha, smudge * (0.8 + 0.4 * f));
-      const thin = ink.bleed > 0.1 ? (1 - alpha) * 32 : 0;
-      data[p] = R + thin * 0.7;
-      data[p + 1] = G + thin * 0.4;
+      alpha = Math.max(0, Math.min(1, alpha));
+      const thin = (1 - alpha) * ink.thin;
+      data[p] = R + thin * 0.8;
+      data[p + 1] = G + thin * 0.7;
       data[p + 2] = B + thin;
-      data[p + 3] = Math.min(1, alpha) * 255;
+      data[p + 3] = alpha * 255;
     }
   }
   ctx.putImageData(image, 0, 0);
 }
 
-/** A thumb on wet ink: drags it to the right and leaves the lines of the skin. */
-function smear(a, w, h, [fx, fy]) {
-  const out = new Float32Array(a.length);
-  const [rx, ry, drag] = [15, 20, 30];
-  for (let y = Math.max(0, fy - ry); y < Math.min(h, fy + ry); y += 1) {
-    for (let x = Math.max(0, fx - rx); x < Math.min(w, fx + rx + drag); x += 1) {
-      const far = Math.min(drag, Math.max(0, x - fx));
-      const [u, v] = [(x - fx - far) / rx, (y - fy) / ry];
-      const inside = 1 - step(0.6, 1, u * u + v * v);
-      if (!inside) continue;
-      let pulled = 0;
-      for (let k = 2; k <= 26; k += 3) {
-        const j = Math.round(y + k * 0.1) * w + x - k;
-        if (x >= k && a[j]) pulled += a[j];
-      }
-      // Ridges of the thumb: rings around a point below the middle.
-      const [rx1, ry1] = [x - fx - drag * 0.8, y - fy - 8];
-      const rings = 0.5 + 0.5 * Math.sin(Math.hypot(rx1 * 1.25, ry1 * 0.72 + Math.abs(rx1) * 0.35) * 1.8 + Math.sin(rx1 * 0.3) * 0.9);
-      const print = step(drag * 0.45, drag, x - fx) * rings;
-      out[y * w + x] = inside * (Math.min(1, pulled / 4) * 0.34 * (1 - far / drag * 0.5) + print * 0.22);
-    }
-  }
-  return out;
-}
-
 const MARGIN = 14;
 
-/**
- * Writes one text and returns { canvas, x, y } to be laid on the picture.
- * `twice`: the second to last word was gone over again.
- */
-export function writeText({ layout, x, y, pen, ink, seed, cloth = 1, used = 0, twice = false, finger = false, strip }) {
+/** Writes one text and returns { canvas, x, y } to be laid on the picture. */
+export function writeText({ layout, x, y, pen, ink, seed, cloth = 1, used = 0, strip }) {
   const { size: cap } = layout;
   const [left, top] = [Math.floor(x - MARGIN), Math.floor(y - cap * 1.42 - 4)];
-  const [canvas, ctx] = sheet(layout.ink + cap + 2 * MARGIN + 36, cap * 1.9 + 8);
+  const [canvas, ctx] = sheet(layout.ink + cap + 2 * MARGIN, cap * 1.9 + 8);
   ctx.fillStyle = "#fff";
   ctx.strokeStyle = "#fff";
   ctx.lineJoin = "round";
-  ctx.lineCap = "butt";
+  ctx.lineCap = "round";
   write(ctx, layout, x - left, y - top, pen, ink, seed);
-  if (twice) {
-    const words = [];
-    layout.items.forEach((item, i) => {
-      if (!item.form) return;
-      if (i === 0 || !layout.items[i - 1].form) words.push([i, i]);
-      words[words.length - 1][1] = i;
-    });
-    const [from, to] = words[Math.max(0, words.length - 2)] ?? [0, -1];
-    write(ctx, layout, x - left + cap * 0.008, y - top - cap * 0.022, pen, ink, seed, (i) => i >= from && i <= to);
-  }
-  let thumb;
-  if (finger) {
-    const letters = layout.items.reduce((n, item) => n + (item.form ? 1 : 0), 0);
-    if (letters > 1) thumb = [Math.round(x - left + layout.ink - cap * 0.5), Math.round(y - top - cap * 0.42)];
-  }
   settle(ctx, canvas.width, canvas.height, ink, {
     cloth,
     used,
-    finger: thumb,
-    faint: Boolean(pen.hairs),
     seed,
     strip: strip && { x: strip.x - left, y: strip.y - top, w: strip.w, h: strip.h },
   });

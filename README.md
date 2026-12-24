@@ -3,7 +3,7 @@
 A single static web page: a flight case lid with a chart made of gaffer tape. Change the
 title, the five labels and values and the source line, then share, download or copy the
 picture as a PNG in feed (1080 x 1350) or story (1080 x 1920) format. Choose how worn the
-case is, the pen and the colour of the label tape. The interface is German or English.
+case is, the pen, the handwriting and the colour of the label tape. The interface is German or English.
 
 Plain JavaScript (ES modules), no framework, no build step. Everything happens in your
 browser: no upload, no cookies, no storage, no analytics, no requests to other hosts.
@@ -45,10 +45,13 @@ stays where it is while you type. Scratches in the photo also go through the pai
 has a little body: its edges catch the light from the upper left and throw a thin shadow. The
 three degrees are set in `WEAR`, here and in `sticker.js`.
 
-**Pen.** The capitals are single strokes, with a second form for some letters
-(`lettering.js`). A tip is moved along them: a wedge, a circle or a felt that is nearly dry.
-Width follows speed, ink collects where the hand stops, and the last letters get tight when
-the tape runs out. The three pens are set in `PENS`.
+**Pen and hand.** The capitals are drawn as pen movements, with up to four forms per letter
+(`lettering.js`); the same form never comes twice in a row. A hand (`HANDS`: quick, neat,
+loose) sets slant, width, spacing and how far a stroke misses its place. A pen (`PENS` in
+`pen.js`: fine, fat, white paint marker) sets the line, which stays even and has round ends.
+The room between two letters follows their outlines, a letter typed as a capital at the start
+of a word gets taller, and the last letters get tight when the tape runs out. White paint
+needs black tape, so choosing the one brings the other along (`choose` in `rack.js`).
 
 All chance comes from seeded numbers (`noise.js`), so the same text always gives the same
 picture. The picture is redrawn at most once per frame, and only the pieces that changed are

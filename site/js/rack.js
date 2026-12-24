@@ -3,7 +3,7 @@
  * Layers: empty case, sprayed title, tape strips with torn ends, lettering, sticker.
  * All positions are in picture pixels (1080 wide).
  */
-import { letteringWidth } from "./lettering.js";
+import { HANDS } from "./lettering.js";
 import { seeded, sheet } from "./noise.js";
 import { INKS, PENS, layoutText, writeText } from "./pen.js";
 import { sprayTitle } from "./stencil.js";
@@ -30,10 +30,24 @@ export const CAMPAIGN = {
 /** The choices of the visitor, the first of each being the one that is set at the start. */
 export const OPTIONS = {
   wear: ["summers", "shows", "years"],
-  pen: ["chisel", "round", "dry"],
+  pen: ["fine", "thick", "paint"],
+  hand: ["quick", "neat", "loose"],
   tape: ["white", "black"],
 };
 export const LOOK = Object.fromEntries(Object.entries(OPTIONS).map(([name, values]) => [name, values[0]]));
+
+/**
+ * The look after one more choice. White paint is made for black tape: the one brings
+ * the other along, so that nothing unreadable can be put together.
+ */
+export function choose(look, change) {
+  const next = { ...look, ...change };
+  if (next.pen === "paint" && next.tape === "white") {
+    if (change.pen) next.tape = "black";
+    else next.pen = "fine";
+  }
+  return next;
+}
 
 const picture = (name) =>
   new Promise((resolve) => {
@@ -120,9 +134,12 @@ const TAPES = ["#e8c25c", "#2b8a9a", "#d8d2c0", "#7758ae", "#6f9a3d"];
 /** Label strip [left, top, height] and bar [left, top, height] per row. */
 const LABELS = [[148, 407, 64], [146, 563, 64], [136, 719, 66], [112, 878, 66], [104, 1036, 70]];
 const BARS = [[142, 470, 78], [140, 627, 84], [128, 785, 84], [122, 949, 86], [112, 1112, 82]];
-const UNIT = 7.1;
+/** Length of a bar per point: leaves room for the widest "100" in front of the frame. */
+const UNIT = 6.8;
 const MIN_BAR = 28;
 const RIGHT = 930;
+/** What "100" takes up at most, with every pen and every hand. */
+const NUMBER_ROOM = 126;
 /** Clear space between the last bar's value and the sticker. */
 export const WATERMARK_GAP = 60;
 const LABEL_COLORS = { white: "#cfccc0", black: "#141416" };
@@ -140,8 +157,7 @@ export const barLength = (value, unit = UNIT) => Math.max(MIN_BAR, clampValue(va
  * bars get shorter by the same factor, so they still compare correctly.
  */
 export function barUnit(last, stickerWidth) {
-  const number = letteringWidth("100") * 47;
-  const room = RIGHT - stickerWidth - WATERMARK_GAP - number - 24 - BARS[ROWS - 1][0];
+  const room = RIGHT - stickerWidth - WATERMARK_GAP - NUMBER_ROOM - 24 - BARS[ROWS - 1][0];
   return Math.min(UNIT, room / Math.max(clampValue(last), 1));
 }
 
@@ -253,7 +269,7 @@ function labelTape(ctx, layer, w, h, color, seed) {
 /** Tape with writing on it, as one piece: { canvas, x, y } from the upper left corner of the strip. */
 function label(text, { cap, widest, h, seed, look, layer, ...marks }) {
   const pen = PENS[look.pen];
-  const layout = layoutText(text, cap, widest, seed, pen);
+  const layout = layoutText(text, cap, widest, seed, pen, HANDS[look.hand]);
   const [canvas, ctx] = sheet(layout.width, h);
   labelTape(ctx, layer, layout.width, h, LABEL_COLORS[look.tape], seed);
   const writing = writeText({
@@ -273,7 +289,7 @@ function label(text, { cap, widest, h, seed, look, layer, ...marks }) {
 
 function number(value, seed, look) {
   const pen = PENS[look.pen];
-  const layout = layoutText(String(value), 47, 400, seed, pen);
+  const layout = layoutText(String(value), 47, 400, seed, pen, HANDS[look.hand]);
   return writeText({ layout, x: 0, y: 0, pen, ink: INKS.white, seed, cloth: 0, used: 0.5 });
 }
 
@@ -336,7 +352,7 @@ export function renderRack(ctx, size, chart, layers = {}, look = LOOK) {
 
   const stick = (slot, text, x, y, options) => {
     if (!text.trim()) return;
-    const made = piece(layers, slot, [look.pen, look.tape, text].join("|"), () => label(text, { widest: RIGHT - x, look, layer: layers.label?.[look.tape], ...options }));
+    const made = piece(layers, slot, [look.pen, look.hand, look.tape, text].join("|"), () => label(text, { widest: RIGHT - x, look, layer: layers.label?.[look.tape], ...options }));
     ctx.save();
     ctx.shadowColor = "rgba(0,0,0,0.6)";
     ctx.shadowBlur = 7;
@@ -354,12 +370,11 @@ export function renderRack(ctx, size, chart, layers = {}, look = LOOK) {
     const value = clampValue(chart.values[row]);
     const length = barLength(value, unit);
     tape(ctx, layers.bars?.[row], { x: bx, y: by + shift, w: length, h: bh }, TAPES[row], 20 + row);
-    const written = piece(layers, `value-${row}`, [look.pen, value].join("|"), () => number(value, 40 + row, look));
+    const written = piece(layers, `value-${row}`, [look.pen, look.hand, value].join("|"), () => number(value, 40 + row, look));
     ctx.drawImage(written.canvas, Math.round(bx + length + 24) + written.x, by + shift + bh / 2 + 24 + written.y);
 
     const [lx, ly, lh] = LABELS[row];
-    // Traces of use: one word was gone over again, and one label was touched before it was dry.
-    stick(`label-${row}`, chart.labels[row] ?? "", lx, ly, { cap: 40, h: lh, seed: 11 + row * 7, twice: row === 1, finger: row === 3 });
+    stick(`label-${row}`, chart.labels[row] ?? "", lx, ly, { cap: 40, h: lh, seed: 11 + row * 7 });
   }
 
   const cable = layers.cable?.[size];

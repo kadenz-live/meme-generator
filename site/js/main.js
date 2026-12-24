@@ -1,5 +1,5 @@
 import { pickLanguage, translate } from "./i18n.js";
-import { CAMPAIGN, LOOK, ROWS, SIZES, clampValue, loadFonts, loadLayers, renderRack } from "./rack.js";
+import { CAMPAIGN, LOOK, ROWS, SIZES, choose, clampValue, loadFonts, loadLayers, renderRack } from "./rack.js";
 
 const $ = (selector) => document.querySelector(selector);
 const canvas = $("#picture");
@@ -96,7 +96,7 @@ function pictureNow() {
 }
 
 function setLook(change) {
-  look = { ...look, ...change };
+  look = choose(look, change);
   document.querySelectorAll("[data-option]").forEach((button) => button.setAttribute("aria-pressed", look[button.dataset.option] === button.dataset.value));
   draw();
 }

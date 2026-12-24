@@ -132,10 +132,11 @@ test("changes the picture with every choice and goes back on reset", async ({ pa
   const start = await look(page);
   const groups = {
     Abnutzung: ["Ein paar Shows", "Zwei Festivalsommer", "Zehn Jahre Tour"],
-    Stift: ["Keilspitze", "Rundspitze", "Fast leer"],
+    Stift: ["Fein", "Dick", "Lackstift weiß"],
+    Handschrift: ["Schnell", "Ordentlich", "Locker"],
     Gaffa: ["Weiß", "Schwarz"],
   };
-  for (const [group, preset] of [["Abnutzung", "Zwei Festivalsommer"], ["Stift", "Keilspitze"], ["Gaffa", "Weiß"]]) {
+  for (const [group, preset] of [["Abnutzung", "Zwei Festivalsommer"], ["Stift", "Fein"], ["Handschrift", "Schnell"], ["Gaffa", "Weiß"]]) {
     await expect(pressed(page, group)).toHaveText([preset]);
     const seen = new Set();
     for (const name of groups[group]) {
@@ -144,9 +145,10 @@ test("changes the picture with every choice and goes back on reset", async ({ pa
       seen.add(await look(page));
     }
     expect(seen.size).toBe(groups[group].length);
+    await page.getByRole("button", { name: "Zurücksetzen" }).click();
   }
   await page.getByRole("button", { name: "Zurücksetzen" }).click();
-  for (const preset of ["Zwei Festivalsommer", "Keilspitze", "Weiß"]) {
+  for (const preset of ["Zwei Festivalsommer", "Fein", "Schnell", "Weiß"]) {
     await expect(page.getByRole("button", { name: preset, exact: true })).toHaveAttribute("aria-pressed", "true");
   }
   expect(await look(page)).toBe(start);
@@ -154,15 +156,24 @@ test("changes the picture with every choice and goes back on reset", async ({ pa
 
 test("keeps the choice when language or format changes", async ({ page }) => {
   await open(page);
-  for (const name of ["Zehn Jahre Tour", "Fast leer", "Schwarz"]) await page.getByRole("button", { name, exact: true }).click();
+  for (const name of ["Zehn Jahre Tour", "Dick", "Locker", "Schwarz"]) await page.getByRole("button", { name, exact: true }).click();
   const before = await look(page);
   await page.getByRole("button", { name: "English" }).click();
   await page.getByRole("button", { name: "Story 9:16" }).click();
   await expect(pressed(page, "Wear")).toHaveText(["Ten years on tour"]);
-  await expect(pressed(page, "Pen")).toHaveText(["Nearly empty"]);
+  await expect(pressed(page, "Pen")).toHaveText(["Fat"]);
+  await expect(pressed(page, "Handwriting")).toHaveText(["Loose"]);
   await expect(pressed(page, "Gaffer tape")).toHaveText(["Black"]);
   await page.getByRole("button", { name: "Feed 4:5" }).click();
   expect(await look(page)).toBe(before);
+});
+
+test("never puts white paint on white tape", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Lackstift weiß" }).click();
+  await expect(pressed(page, "Gaffa")).toHaveText(["Schwarz"]);
+  await page.getByRole("button", { name: "Weiß", exact: true }).click();
+  await expect(pressed(page, "Stift")).toHaveText(["Fein"]);
 });
 
 test("exports the latest change even when the tap comes at once", async ({ page }) => {
@@ -280,7 +291,7 @@ test("works with the keyboard alone, with a visible focus", async ({ page }) => 
   await tabTo(page.getByRole("button", { name: "Story 9:16" }));
   await page.keyboard.press("Space");
   await expect(page.locator("#picture")).toHaveAttribute("height", "1920");
-  for (const name of ["Zehn Jahre Tour", "Rundspitze", "Schwarz"]) {
+  for (const name of ["Zehn Jahre Tour", "Dick", "Ordentlich", "Schwarz"]) {
     const button = page.getByRole("button", { name, exact: true });
     await tabTo(button);
     await page.keyboard.press("Space");
